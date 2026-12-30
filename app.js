@@ -193,8 +193,8 @@ const V = {
   },
   chores() {
     const cw = C.weekOf(today()), w = week ?? cw, a = C.A0 + w * 7, J = C.slots(S(), w);
-    const grp = (k, t) => { const r = J.filter(s => s.k === k); return `<div class="sec"><h2>${t}</h2>${r.length ? `<div class="list">${r.map(s => `<div class="row ${s.done ? "done" : ""}"><span class="g"><b>${k === "laundry" ? s.t : k === "garbage" ? "Take it out" : s.l}</b></span><select class="sw p${s.who}" data-swap="${s.id}" id="sw-${s.id}" aria-label="${t}, ${s.k === "laundry" ? s.t : s.l}">${P.map(p => `<option value="${p}" ${p === s.who ? "selected" : ""}>${esc(nm(p))}</option>`).join("")}</select>${tick("job", s.key, s.done, "Done")}</div>`).join("")}</div>` : `<p class="soft" style="margin-top:6px">Not this week. Next is ${nice(a + 12)} and ${nice(a + 13)}.</p>`}</div>`; };
-    return `<div class="w">${head("Chores", w === cw ? "" : '<button class="add" data-a="week" data-n="now">This weekend</button>')}<div class="head" style="margin-top:16px"><button class="pill" data-a="week" data-n="-1">Back</button><p style="text-align:center"><b>${w === cw ? "This weekend" : "Weekend"}</b><br><span class="soft">${nice(a + 5)} and ${nice(a + 6)}</span></p><button class="pill" data-a="week" data-n="1">Next</button></div>${grp("laundry", "Laundry")}${grp("garbage", "Garbage")}${grp("clean", "Cleaning, every second week")}<p class="soft small" style="margin-top:18px">Pick another name to swap turns for that weekend only.</p></div>`;
+    const grp = (k, t) => { const r = J.filter(s => s.k === k); return `<div class="sec"><h2>${t}</h2>${r.length ? `<div class="list">${r.map(s => `<div class="row ${s.done ? "done" : ""}" ${s.info ? 'style="flex-wrap:wrap"' : ""}><span class="g"><b>${k === "laundry" ? s.t : k === "garbage" ? "Take it out" : s.l}</b></span><span class="sw p${s.who}">${esc(nm(s.who))}</span>${tick("job", s.key, s.done, "Done")}${s.info ? `<p class="soft small" style="flex-basis:100%;margin-top:-4px">${s.info}</p>` : ""}</div>`).join("")}</div>` : `<p class="soft" style="margin-top:6px">Not this week. Next is ${nice(C.A0 + C.nextClean(w) * 7 + 5)} and ${nice(C.A0 + C.nextClean(w) * 7 + 6)}.</p>`}</div>`; };
+    return `<div class="w"><div class="head" style="margin-top:16px"><button class="pill" data-a="week" data-n="-1">Back</button><p style="text-align:center"><b>${w === cw ? "This weekend" : "Weekend"}</b><br><span class="soft">${nice(a + 5)} and ${nice(a + 6)}</span></p><button class="pill" data-a="week" data-n="1">Next</button></div>${grp("laundry", "Laundry")}${grp("garbage", "Garbage")}${grp("clean", "Cleaning, every second week")}<p class="soft small" style="margin-top:18px">Turns rotate by themselves. The bathroom is everyone's job, and your bedroom is your own.</p></div>`;
   },
   shopping() {
     const all = arr("shop").sort((a, b) => a.at - b.at), un = all.filter(x => !x.done), dn_ = all.filter(x => x.done), row = x => `<div class="row ${x.done ? "done" : ""}">${tick("bought", x.id, x.done, x.name + ", bought", "rd")}<span class="g"><b>${esc(x.name)}</b></span><span class="soft small">${esc(nm(x.by))}</span><button class="gear" style="margin-right:-12px" data-a="unshop" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">${svg('<path d="M7 7l10 10M17 7L7 17"/>')}</button></div>`;
@@ -223,11 +223,11 @@ function paint() {
 }
 function go(h) { const [a, b] = String(h).replace(/^#/, "").split("/"); tab = TABS.includes(a) ? a : "home"; if (["rent", "bills", "settle"].includes(b)) seg = b; week = null; if (tab !== "calendar") day = month = null; if (sheet.open) sheet.close(); history.replaceState(null, "", "#" + tab + (tab === "money" ? "/" + seg : "")); paint(); scrollTo(0, 0); }
 
-const setJob = (s, c) => { const n = { ...s, ...c }; DB.put("chores", s.key, n.who === n.base && !n.done ? null : { who: n.who, done: n.done }); };
+const setJob = (s, done) => DB.put("chores", s.key, done ? { done: true } : null);
 const A = {
   shut: () => sheet.close(), del: () => { F.del(); sheet.close(); }, menu, add: addMenu, names: namesForm, goshop: () => { go("shopping"); $("#shopI").focus(); }, remind: reminderForm, house: d => homeForm(d.id), pay: d => payForm(d.id), bill: d => billForm(d.id), billpaid: d => billForm(d.id, true), cost: d => costForm(d.id), event: d => eventForm(d.id), notice: d => noticeForm(d.id),
   settle: d => settleForm(d.id, d.n !== undefined && C.debts(C.balances(S()))[+d.n]), full: () => { full = !full; paint(); }, pickhome: d => { sel = d.id; full = false; paint(); },
-  job: d => { const s = C.slots(S(), +/^w(-?\d+)-/.exec(d.id)[1]).find(x => x.key === d.id); s && setJob(s, { done: !s.done }); }, week: d => { const cw = C.weekOf(today()); week = d.n === "now" ? null : (week ?? cw) + +d.n; paint(); },
+  job: d => { const s = C.slots(S(), +/^w(-?\d+)-/.exec(d.id)[1]).find(x => x.key === d.id); s && setJob(s, !s.done); }, week: d => { const cw = C.weekOf(today()); week = d.n === "now" ? null : (week ?? cw) + +d.n; paint(); },
   bought: d => { const x = S().shop[d.id]; x && DB.put("shop", d.id, { ...x, done: !x.done }); }, unshop: d => save("shop", d.id, null, "Removed"),
   clear: () => { const old = arr("shop").filter(x => x.done); old.forEach(x => DB.put("shop", x.id, null)); toast("Cleared", () => old.forEach(({ id, ...x }) => DB.put("shop", id, x))); }, shopcost: () => costForm("", "Groceries"),
   day: d => { day = +d.n; month = ds(day).slice(0, 7); paint(); }, month: d => { const f = dn((month || ds(day ?? today()).slice(0, 7)) + "-01"); month = ds(+d.n > 0 ? f + 32 : f - 1).slice(0, 7); day = month === ds(today()).slice(0, 7) ? today() : dn(month + "-01"); paint(); },
@@ -243,10 +243,6 @@ document.addEventListener("click", e => {
   if (d.go) go(d.go); else if (d.a && A[d.a]) A[d.a](d);
   else if (d.fill) { $("#f-amount").value = d.fill; F.live(read()); }
   else if (d.pick) { const f = fieldOf(d.pick), v = f.o.find(x => String(x[0]) === d.v)[0]; F.v[f.k] = f.t === "many" ? F.v[f.k].includes(v) ? F.v[f.k].filter(x => x !== v) : [...F.v[f.k], v] : v; picks(); F.live && F.live(read()); }
-});
-document.addEventListener("change", e => {
-  const id = e.target.dataset.swap; if (!id) return; const w = week ?? C.weekOf(today()), J = C.slots(S(), w), s = J.find(x => x.id === id), to = +e.target.value, o = J.find(x => x.k === s.k && x.id !== id && x.who === to), a = s.who;
-  setJob(s, { who: to }); if (o) setJob(o, { who: a }); toast(o ? `${nm(a)} and ${nm(to)} swapped` : `${nm(to)} is doing it this week`, () => { setJob(C.slots(S(), w).find(x => x.id === s.id), { who: a }); if (o) setJob(C.slots(S(), w).find(x => x.id === o.id), { who: to }); });
 });
 view.addEventListener("submit", async e => {
   e.preventDefault(); const er = t => { const p = e.target.querySelector(".err"); p.textContent = t; p.hidden = !t; };

@@ -31,12 +31,15 @@ export function ledger(S, h, t, skip) {
 
 /* Chores: the three-week rotation the house already uses. Week 0 starts Monday 28 September 2026. */
 export const A0 = dn("2026-09-28"), weekOf = t => Math.floor((t - A0) / 7);
-const LA = [1, 0, 2], LAT = ["6 am", "11 am", "4 pm"], DI = [2, 1, 0], JOB = ["Bathroom", "Floor", "Kitchen"], CS = [2, 0, 1];
+const LA = [1, 0, 2], LAT = ["6 am", "11 am", "4 pm"], DI = [2, 1, 0], JOB = ["Lounge and dining", "Garage and stairs", "Kitchen"], CS = [2, 0, 1];
+export const JOBINFO = ["Surfaces, couch, mirrors and inside windows, floor, and sweep the deck.", "Sweep the garage, vacuum both sets of stairs and the upstairs hallway, wipe the laundry and washing machine, front entrance.", "Benches, sink, stovetop, microwave, cupboard and fridge fronts, and floor."];
+// Cleaning starts the weekend of 23 January 2027, then every second week.
+export const CLEAN0 = 16, nextClean = w => { const n = Math.max(CLEAN0, w + 1); return n + mod(n, 2); };
 export function slots(S, w) {
   const s = LA.map((_, i) => ({ k: "laundry", id: "laundry" + i, l: "Laundry", t: LAT[i], who: LA[mod(i + w, 3)] }));
   s.push({ k: "garbage", id: "garbage", l: "Garbage", t: "", who: DI[mod(w, 3)] });
-  if (mod(w, 2) === 0) JOB.forEach((j, i) => s.push({ k: "clean", id: "clean" + i, l: j, t: "Clean", who: [0, 1, 2].find(p => mod(CS[p] + w / 2, 3) === i) }));
-  return s.map(x => { const key = "w" + w + "-" + x.id, o = (S.chores || {})[key] || {}; return { ...x, key, base: x.who, who: isP(o.who) ? o.who : x.who, done: !!o.done }; });
+  if (w >= CLEAN0 && mod(w, 2) === 0) JOB.forEach((j, i) => s.push({ k: "clean", id: "clean" + i, l: j, t: "Clean", info: JOBINFO[i], who: [0, 1, 2].find(p => mod(CS[p] + w / 2, 3) === i) }));
+  return s.map(x => { const key = "w" + w + "-" + x.id, o = (S.chores || {})[key] || {}; return { ...x, key, done: !!o.done }; });
 }
 
 /* Settle up. A cent that won't divide goes to the first names in the split, so shares always add to the total. */
