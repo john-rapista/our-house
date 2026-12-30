@@ -133,6 +133,7 @@ function reminderForm() {
 }
 
 /* ---- Menus ---- */
+const VERSION = "9";
 const mrow = (n, v, attr, c = "") => `<button type="button" class="mrow ${c}" ${attr}><span class="n1">${esc(n)}</span>${v === undefined ? "" : `<span class="v1" ${n === "House code" ? 'id="code"' : ""}>${esc(v)}</span>`}</button>`;
 function openMenu(title, groups, tall) {
   F = { fields: [] }; sheet.innerHTML = `<div class="shead"><button type="button" data-a="shut" aria-label="Back">${svg(I.back)}</button><h2 id="sheetH">${title}</h2></div>${groups.map(([h, r]) => `<section class="mg"><h3>${h}</h3><div class="list">${r.join("")}</div></section>`).join("")}`;
@@ -143,7 +144,7 @@ async function menu() {
   const loc = DB.isLocal(), h = cur();
   openMenu("Menu", [
     ["House", [mrow("Names", house().people.join(", "), 'data-a="names"'), mrow("Rent details", h ? cash(h.rent) + " a week" : "Not set", `data-a="house" data-id="${esc((h || {}).id || "")}"`)]],
-    ["This phone", [mrow("Reminders", R.on ? C.time12(String(R.hour).padStart(2, "0") + ":00") : "Off", 'data-a="remind"')]],
+    ["This phone", [mrow("App version", VERSION, 'data-a="update"'), mrow("Reminders", R.on ? C.time12(String(R.hour).padStart(2, "0") + ":00") : "Off", 'data-a="remind"')]],
     ...(loc ? [] : [["Housemates", [mrow("House code", "Loading", 'data-a="copy"', "end"), mrow("Install on a phone", undefined, 'data-a="how"'), mrow("Change the house code", undefined, 'data-a="newcode"')]]]),
     ["Backup", [mrow("Save a backup", undefined, 'data-a="backup"'), mrow("Restore a backup", undefined, 'data-a="restore"')]],
     ["Account", [mrow(loc ? "Clear this trial" : "Sign out on this phone", undefined, 'data-a="leave"', "end warn")]]], true);
@@ -177,9 +178,9 @@ const V = {
     const t = today(), w = C.weekOf(t), J = C.slots(S(), w), me = DB.me(), h = cur(), L = h && C.ledger(S(), h, t), D = C.debts(C.balances(S())).filter(d => d.from === me || d.to === me), shop = arr("shop").filter(x => !x.done).sort((a, b) => a.at - b.at), N = arr("notices").sort((a, b) => b.at - a.at), mine = J.filter(s => s.who === me);
     const label = s => s.k === "laundry" ? "Laundry" : s.k === "garbage" ? "Take out the garbage" : s.l, short = s => s.k === "laundry" ? "laundry " + s.t : s.l.toLowerCase();
     // Rent, bills and events in one list, soonest first.
-    const next = [...(L && L.next ? [{ d: L.next.late ? t - 1 : L.next.a, day: L.next.a, a: 'data-go="money/rent"', n: "Rent", s: L.next.late ? `${cash(L.owing)} behind` : `${cash(Math.round((L.next.due - L.next.got) / 3))} each`, v: cash(L.next.due - L.next.got), late: L.next.late }] : []),
+    const next = [...(L && L.next ? [{ d: L.next.a, day: L.next.a, a: 'data-go="money/rent"', n: "Rent", s: L.next.late ? `${cash(L.owing)} behind` : `${cash(Math.round((L.next.due - L.next.got) / 3))} each`, v: cash(L.next.due - L.next.got), late: L.next.late }] : []),
       ...arr("bills").filter(b => !b.paidOn).map(b => ({ d: dn(b.due), day: dn(b.due), a: 'data-go="money/bills"', n: b.kind, s: dn(b.due) < t ? "Overdue" : `${cash(Math.round(b.amount / 3))} each`, v: cash(b.amount), late: dn(b.due) < t })),
-      ...events().filter(e => dn(e.date) >= t).map(e => ({ d: dn(e.date), day: dn(e.date), a: `data-a="event" data-id="${esc(e.id)}"`, n: e.what, s: [C.time12(e.time), P.includes(e.by) ? nm(e.by) : "", e.note].filter(Boolean).join(", "), v: "" }))].sort((a, b) => a.d - b.d);
+      ...events().filter(e => dn(e.date) >= t).map(e => ({ d: dn(e.date), day: dn(e.date), a: `data-a="event" data-id="${esc(e.id)}"`, n: e.what, s: [C.time12(e.time), P.includes(e.by) ? nm(e.by) : "", e.note].filter(Boolean).join(", "), v: "" }))].sort((a, b) => a.d - b.d || a.n.localeCompare(b.n));
     const date = d => `<span class="dt ${d === t ? "now" : ""}"><b>${+ds(d).slice(8)}</b>${fmt(d, { month: "short" })}</span>`;
     return `<div class="w home">${note ? `<p class="err" style="margin-top:14px">${esc(note)}</p>` : ""}<p class="day">${fmt(t, { weekday: "long", day: "numeric", month: "long" })}</p>
     ${DB.isLocal() || DB.waiting() ? `<p class="soft small">${DB.isLocal() ? "You're trying the app on this phone only. Nothing is shared yet." : "Waiting to share " + plural(DB.waiting(), "change") + "."}</p>` : ""}
@@ -197,10 +198,11 @@ const V = {
   },
   rent() {
     const h = cur(), t = today(); if (!h) return `<p class="big">No house yet</p><p class="soft">Add your weekly rent and first day to start the ledger.</p><div class="bt"><button class="go" data-a="house">Add your house</button></div>`;
-    const L = C.ledger(S(), h, t), hs = C.homes(S()), from = Math.max(0, Math.min(Math.floor(Math.max(0, t - L.st) / 364) * 52, L.W.length - 1)), W = L.W.slice(from, from + 52), n = L.W.filter(w => w.paid).length, all = L.W.slice(0, Math.max((L.next ? L.next.i : L.W.length) + 3, L.W.filter(w => w.a <= t).length)).reverse(), show = full ? all : all.slice(0, 6);
+    const L = C.ledger(S(), h, t), hs = C.homes(S()), from = Math.max(0, Math.min(Math.floor(Math.max(0, t - L.st) / 364) * 52, L.W.length - 1)), W = L.W.slice(from, from + 52), n = L.W.filter(w => w.paid).length, unpaid = L.W.filter(w => !w.paid), due = unpaid.slice(0, Math.max(4, unpaid.filter(w => w.a <= t).length)), paidW = L.W.filter(w => w.paid).reverse(), show = full ? paidW : paidW.slice(0, 4), wk = w => `<div class="row"><span class="g"><b>${nice(w.a)} to ${nice(w.z)}</b><span style="display:block" class="${w.late ? "warn" : w.paid ? "ok" : "soft"}">${w.paid ? "Paid " + nice(dn(w.on)) : w.late ? (w.got ? cash(w.due - w.got) + " overdue since " : "Overdue since ") + nice(w.a) : (w.got ? cash(w.due - w.got) + " due " : "Due ") + (w.a === t ? "today" : nice(w.a))}</span></span><span>${cash(w.due)}</span></div>`;
     return `${hs.length > 1 ? `<div class="pick" style="margin-top:14px">${hs.map(x => `<button class="x" data-a="pickhome" data-id="${esc(x.id)}" aria-pressed="${x.id === h.id}">${esc(x.name)}</button>`).join("")}</div>` : ""}<p class="big">${rentText(L)}</p><p class="n">${rentNext(L)}</p><div class="wks" role="img" aria-label="${plural(n, "week")} paid">${W.map(w => `<i class="${w.paid ? "p" : w.late ? "o" : w.got ? "h" : ""} ${w.a <= t && w.z >= t ? "now" : ""}"></i>`).join("")}</div><div class="head soft small n"><span>One box is one week. ${plural(n, "week")} paid</span></div>
     <div class="bt"><button class="go" data-a="pay">Record a payment</button><button class="pill" data-a="house" data-id="${esc(h.id)}">House and rent</button></div>
-    <div class="sec"><h2>Weeks</h2><div class="list n">${show.map(w => `<div class="row"><span class="g"><b>${nice(w.a)} to ${nice(w.z)}</b><span style="display:block" class="${w.late ? "warn" : w.paid ? "ok" : "soft"}">${w.paid ? "Paid " + nice(dn(w.on)) : w.got ? cash(w.due - w.got) + " still to pay" : w.late ? "Not paid" : "Due " + nice(w.a)}</span></span><span>${cash(w.due)}</span></div>`).join("")}</div>${all.length > 6 ? `<div class="bt"><button class="pill" data-a="full">${full ? "Show fewer" : `Show all ${all.length} weeks`}</button></div>` : ""}</div>
+    ${due.length ? `<div class="sec"><h2>Due next</h2><div class="list n">${due.map(wk).join("")}</div></div>` : ""}
+    ${paidW.length ? `<div class="sec"><h2>Paid weeks</h2><div class="list n">${show.map(wk).join("")}</div>${paidW.length > 4 ? `<div class="bt"><button class="pill" data-a="full">${full ? "Show fewer" : `Show all ${paidW.length} weeks`}</button></div>` : ""}</div>` : ""}
     <div class="sec"><h2>Payments</h2>${L.pay.length ? `<div class="list n">${[...L.pay].reverse().map(p => `<button class="row" data-a="pay" data-id="${esc(p.id)}">${av(p.by)}<span class="g"><b>${cash(p.amount)}</b><span class="soft" style="display:block">${nice(dn(p.date))}, ${esc(nm(p.by))}${p.ref ? ". " + esc(p.ref) : ""}</span></span></button>`).join("")}</div>` : '<p class="soft" style="margin-top:6px">Each payment you record is kept here with its date and reference.</p>'}</div>`;
   },
   bills() {
@@ -269,6 +271,7 @@ const A = {
   remon: async (d, b) => { const er = view.querySelector(".err"); b.disabled = true; b.textContent = "Turning on"; const t = await subscribe({ ...C.PREFS }).catch(() => "Reminders couldn't be turned on. Try again."); if (t) { b.disabled = false; b.textContent = "Try again"; if (er) { er.textContent = t; er.hidden = false; } return; } R = { on: true, ...C.PREFS }; keepR(); remStep = false; go("home"); toast("Reminders are on"); },
   askrem: () => { remStep = true; go("home"); },
   sharelink: async () => { const u = location.origin + location.pathname; try { if (navigator.share) await navigator.share({ title: "Our house", url: u }); else { await navigator.clipboard.writeText(u); toast("Link copied"); } } catch {} }, install: async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; paint(); },
+  update: async () => { toast("Checking for updates"); try { const r = await navigator.serviceWorker.getRegistration(); r && await r.update(); } catch {} setTimeout(() => location.reload(), 1500); },
   copy: async () => { try { await navigator.clipboard.writeText($("#code").textContent); toast("House code copied"); } catch { toast("Press and hold the code to copy it."); } }, backup: saveFile, restore: loadFile,
   newcode: () => ask("Change the house code?", "The other phones will be signed out straight away. Send the new code to whoever should get back in.", "Change code", async () => toast(await DB.rpc("change_code") ? "Code changed. The new one is in the menu." : "The code couldn't be changed. Try again.")),
   leave: () => ask(DB.isLocal() ? "Clear this trial?" : "Sign out on this phone?", DB.isLocal() ? "Everything you entered while trying the app will be deleted from this phone." : DB.waiting() ? "Some changes haven't been shared yet and will be lost. Everything already shared stays with the house." : "Your house records stay safe. You'll need the house code to get back in.", DB.isLocal() ? "Clear trial" : "Sign out", async () => { try { await unsubscribe(); } catch {} R = { ...R, on: false }; keepR(); await DB.leave(); location.reload(); }),
@@ -296,5 +299,9 @@ for (const g of ["gesturestart", "gesturechange", "gestureend", "dblclick"]) doc
 document.addEventListener("touchmove", e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
 addEventListener("wheel", e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 addEventListener("hashchange", () => go(location.hash)); document.addEventListener("visibilitychange", () => { if (!document.hidden && !sheet.open) paint(); });
-if ("serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js").catch(() => {}); navigator.serviceWorker.addEventListener("message", e => e.data && e.data.tab && go(e.data.tab)); }
+if ("serviceWorker" in navigator) { const had = !!navigator.serviceWorker.controller; let fresh = false;
+  // A new version loads by itself, but never while a form is open.
+  const swap = () => { if (fresh && !sheet.open && !(document.activeElement && document.activeElement.value)) location.reload(); };
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => { const look = () => document.hidden || r.update().catch(() => {}); document.addEventListener("visibilitychange", look); setInterval(look, 18e5); }).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had) { fresh = true; swap(); } }); sheet.addEventListener("close", swap); document.addEventListener("visibilitychange", swap); navigator.serviceWorker.addEventListener("message", e => e.data && e.data.tab && go(e.data.tab)); }
 go(location.hash || "home"); DB.start(paint, setNote);
