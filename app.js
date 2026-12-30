@@ -6,7 +6,7 @@ const today = () => C.nzNow().t, uid = () => Date.now().toString(36) + Math.rand
 const cents = v => { const r = String(v).replace(/[$,\s]/g, ""); return /^\d+(\.\d{1,2})?$/.test(r) ? Math.round(+r * 100) : 0; }, money = c => (c / 100).toFixed(2);
 const S = () => DB.S(), house = () => S().settings.house || { name: "Our house", people: ["One", "Two", "Three"] }, P = [0, 1, 2];
 const nm = p => P.includes(p) ? house().people[p] : "All three", you = p => p === DB.me() ? "You" : nm(p);
-const av = p => P.includes(p) ? `<span class="av p${p}" aria-hidden="true">${esc([...nm(p)][0])}</span>` : `<span class="av" aria-hidden="true">3</span>`;
+const av = p => P.includes(p) ? `<span class="av" aria-hidden="true">${esc([...nm(p)][0])}</span>` : `<span class="av" aria-hidden="true">3</span>`;
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s"), svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = { home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', money: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>', chores: '<path d="M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7"/>', shopping: '<path d="M4 8h16l-1.500 12h-13zM8.500 8a3.500 3.500 0 0 1 7 0"/>', calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', plus: '<path d="M12 5v14M5 12h14"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', back: '<path d="M15 5l-7 7 7 7"/>', x: '<path d="M7 7l10 10M17 7L7 17"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>', swap: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>', go: '<path d="M9 6l6 6-6 6"/>',
   Power: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', Internet: '<path d="M3 9c5-5 13-5 18 0M6.500 13c3-3 8-3 11 0M12 18h.01"/>', Water: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>', Gas: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-4 3-5 0 2 1 3 2 3 1-3 0-6 1-9z"/>', Other: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>' };
@@ -23,9 +23,9 @@ const save = (col, id, data, msg) => { const old = S()[col][id]; DB.put(col, id,
 let F = null;
 function openForm(o) {
   sheet.classList.remove("menu"); F = { ...o, v: Object.fromEntries((o.fields || []).filter(f => f.k).map(f => [f.k, f.v])) };
-  sheet.innerHTML = `<form class="f" novalidate><h2 id="sheetH" style="font-size:22px">${esc(o.title)}</h2>${(o.fields || []).map(f => {
+  sheet.innerHTML = `<form class="f" novalidate><h2 id="sheetH" tabindex="-1" autofocus style="font-size:22px">${esc(o.title)}</h2>${(o.fields || []).map(f => {
     if (f.html) return f.html; const id = "f-" + f.k, c = f.half ? "half" : "";
-    if (f.t === "pick" || f.t === "many") return `<div role="group" aria-label="${esc(f.l)}"><span style="font-weight:550">${esc(f.l)}</span><div class="pick">${f.o.map(([v, l]) => `<button type="button" data-pick="${f.k}" data-v="${v}" class="${typeof v === "number" ? "p" + v : "x"}">${esc(l)}</button>`).join("")}</div></div>`;
+    if (f.t === "pick" || f.t === "many") return `<div role="group" aria-label="${esc(f.l)}"><span style="font-weight:550">${esc(f.l)}</span><div class="pick">${f.o.map(([v, l]) => `<button type="button" data-pick="${f.k}" data-v="${v}" class="x">${esc(l)}</button>`).join("")}</div></div>`;
     if (f.t === "sel") return `<label class="${c}" id="l-${f.k}">${f.l}<select id="${id}">${f.o.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(f.v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
     if (f.t === "area") return `<label class="${c}">${f.l}<textarea id="${id}" rows="4" maxlength="400">${esc(f.v)}</textarea></label>`;
     return `<label class="${c}" id="l-${f.k}">${f.l}<input id="${id}" type="${f.t === "money" ? "text" : f.t || "text"}" ${f.t === "money" ? 'inputmode="decimal" placeholder="0.00"' : `maxlength="80" placeholder="${esc(f.ph || "")}"`} autocomplete="off" value="${esc(f.v)}"></label>`;
@@ -133,10 +133,10 @@ function reminderForm() {
 }
 
 /* ---- Menus ---- */
-const VERSION = "9";
+const VERSION = "10";
 const mrow = (n, v, attr, c = "") => `<button type="button" class="mrow ${c}" ${attr}><span class="n1">${esc(n)}</span>${v === undefined ? "" : `<span class="v1" ${n === "House code" ? 'id="code"' : ""}>${esc(v)}</span>`}</button>`;
 function openMenu(title, groups, tall) {
-  F = { fields: [] }; sheet.innerHTML = `<div class="shead"><button type="button" data-a="shut" aria-label="Back">${svg(I.back)}</button><h2 id="sheetH">${title}</h2></div>${groups.map(([h, r]) => `<section class="mg"><h3>${h}</h3><div class="list">${r.join("")}</div></section>`).join("")}`;
+  F = { fields: [] }; sheet.innerHTML = `<div class="shead"><button type="button" data-a="shut" aria-label="Back">${svg(I.back)}</button><h2 id="sheetH" tabindex="-1" autofocus>${title}</h2></div>${groups.map(([h, r]) => `<section class="mg"><h3>${h}</h3><div class="list">${r.join("")}</div></section>`).join("")}`;
   sheet.classList.toggle("menu", !!tall); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0;
 }
 const addMenu = () => openMenu("Add", [["Money", [mrow("Rent payment", undefined, 'data-a="pay"'), mrow("Bill", undefined, 'data-a="bill"'), mrow("Shared cost", undefined, 'data-a="cost"')]], ["House", [mrow("Shopping item", undefined, 'data-a="goshop"'), mrow("Calendar event", undefined, 'data-a="event"'), mrow("Notice", undefined, 'data-a="notice"')]]]);
@@ -218,9 +218,13 @@ const V = {
     <div class="sec"><h2>History</h2>${E.length ? `<div class="list">${E.map(e => `<button class="row" data-a="${e.kind === "cost" ? "cost" : e.kind === "bill" ? "bill" : "settle"}" data-id="${esc(e.id)}">${av(e.kind === "settle" ? e.from : e.by)}<span class="g"><b>${e.kind === "settle" ? `${esc(nm(e.from))} repaid ${esc(nm(e.to))}` : esc(e.what)}</b><span class="soft" style="display:block">${nice(dn(e.date))}${e.kind === "settle" ? "" : `, paid by ${esc(nm(e.by))}${e.split.length < 3 ? ", for " + esc(e.split.map(nm).join(" and ")) : ""}`}</span></span><b class="n">${cash(e.amount)}</b></button>`).join("")}</div>` : '<p class="soft" style="margin-top:6px">Add something one of you paid for, such as groceries or cleaning supplies.</p>'}</div>`;
   },
   chores() {
-    const cw = C.weekOf(today()), w = week ?? cw, a = C.A0 + w * 7, J = C.slots(S(), w);
-    const grp = (k, t) => { const r = J.filter(s => s.k === k); return `<div class="sec"><h2>${t}</h2>${r.length ? `<div class="list">${r.map(s => `<div class="row ${s.done ? "done" : ""}" ${s.info ? 'style="flex-wrap:wrap"' : ""}><span class="g"><b>${k === "laundry" ? s.t : k === "garbage" ? "Take it out" : s.l}</b></span><span class="sw p${s.who}">${esc(nm(s.who))}</span>${tick("job", s.key, s.done, "Done")}${s.info ? `<p class="soft small" style="flex-basis:100%;margin-top:-4px">${s.info}</p>` : ""}</div>`).join("")}</div>` : `<p class="soft" style="margin-top:6px">Not this week. Next is ${nice(C.A0 + C.nextClean(w) * 7 + 5)} and ${nice(C.A0 + C.nextClean(w) * 7 + 6)}.</p>`}</div>`; };
-    return `<div class="w"><div class="head" style="margin-top:16px"><button class="pill" data-a="week" data-n="-1">Back</button><p style="text-align:center"><b>${w === cw ? "This weekend" : "Weekend"}</b><br><span class="soft">${nice(a + 5)} and ${nice(a + 6)}</span></p><button class="pill" data-a="week" data-n="1">Next</button></div>${grp("laundry", "Laundry")}${grp("garbage", "Garbage")}${grp("clean", "Cleaning, every second week")}<p class="soft small" style="margin-top:18px">Turns rotate by themselves. The bathroom is everyone's job, and your bedroom is your own.</p></div>`;
+    const cw = C.weekOf(today()), w = week ?? cw, a = C.A0 + w * 7, J = C.slots(S(), w), me = DB.me(), sat = a + 5, sun = a + 6, same = ds(sat).slice(0, 7) === ds(sun).slice(0, 7), long = { day: "numeric", month: "long" };
+    const when = w === cw ? "This weekend" : w === cw + 1 ? "Next weekend" : w === cw - 1 ? "Last weekend" : w > cw ? `In ${w - cw} weeks` : `${cw - w} weeks ago`;
+    const name = s => s.k === "laundry" ? "Laundry" : s.k === "garbage" ? "Garbage" : s.l, clean = J.some(s => s.k === "clean"), nx = C.A0 + C.nextClean(w) * 7;
+    const row = s => `<div class="row job1 ${s.done ? "done" : ""}">${tick("job", s.key, s.done, name(s) + ", " + nm(s.who) + ", done", "rd")}<span class="g"><b>${name(s)}</b>${s.info && s.who === me ? `<span class="soft small" style="display:block;margin-top:2px">${s.info}</span>` : ""}</span><span class="soft">${s.k === "laundry" ? s.t : ""}</span></div>`;
+    return `<div class="w home"><div class="head" style="margin-top:16px;align-items:flex-start"><div><p class="day" style="margin:0">${same ? `${fmt(sat, { day: "numeric" })} and ${fmt(sun, long)}` : `${nice(sat)} and ${nice(sun)}`}</p><p class="soft" style="margin-top:4px">${when}</p></div><div class="arrows"><button data-a="week" data-n="-1" aria-label="Earlier weekend">${svg(I.back)}</button><button data-a="week" data-n="1" aria-label="Later weekend">${svg(I.go)}</button></div></div>
+    ${[me, ...P.filter(p => p !== me)].map(p => { const m = J.filter(s => s.who === p); return `<section class="sec"><h2>${esc(you(p))}</h2>${m.map(row).join("") || '<p class="soft" style="padding:10px 0">Nothing on.</p>'}</section>`; }).join("")}
+    <section class="sec"><h2>Cleaning</h2><p class="soft" style="padding:8px 0 0">${clean ? "Everyone has one cleaning job this time." : `None this time. Next is ${nice(nx + 5)} and ${nice(nx + 6)}.`} The bathroom is everyone's job, and your bedroom is your own.</p><button class="add" style="padding:0" data-a="jobs">What each job includes</button></section></div>`;
   },
   shopping() {
     const all = arr("shop").sort((a, b) => a.at - b.at), un = all.filter(x => !x.done), dn_ = all.filter(x => x.done), row = x => `<div class="row ${x.done ? "done" : ""}">${tick("bought", x.id, x.done, x.name + ", bought", "rd")}<button class="g itm" data-a="item" data-id="${esc(x.id)}"><b>${esc(x.name)}</b>${(p => p ? `<span class="soft" style="display:block">${cash(p.price)} at ${esc(p.shop)}, ${nice(dn(p.date))}</span>` : "")(pricesFor(x.name)[0])}</button><span class="soft small">${esc(nm(x.by))}</span><button class="gear" style="margin-right:-12px" data-a="unshop" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">${svg(I.x)}</button></div>`;
@@ -228,7 +232,7 @@ const V = {
   },
   calendar() {
     const t = today(), mo = month || ds(day ?? t).slice(0, 7), first = dn(mo + "-01"), lead = mod(first + 3, 7), start = first - lead, days = dn(ds(first + 32).slice(0, 7) + "-01") - first, cells = Math.ceil((lead + days) / 7) * 7, E = events(), B = arr("bills").filter(b => !b.paidOn), h = cur(), L = h && C.ledger(S(), h, t), d = day ?? t;
-    const on = n => { const o = E.filter(e => dn(e.date) === n).map(e => ["ev", e]); B.filter(b => dn(b.due) === n).forEach(b => o.push(["bill", b])); if (L && L.next && L.next.a === n) o.push(["rent", L.next]); return o; }, X = on(d), col = x => x[0] === "ev" ? P.includes(x[1].by) ? `var(--p${x[1].by})` : "var(--ok)" : "var(--warn)";
+    const on = n => { const o = E.filter(e => dn(e.date) === n).map(e => ["ev", e]); B.filter(b => dn(b.due) === n).forEach(b => o.push(["bill", b])); if (L && L.next && L.next.a === n) o.push(["rent", L.next]); return o; }, X = on(d), col = x => x[0] === "ev" ? "var(--go)" : "var(--soft)";
     const later = E.filter(e => dn(e.date) > d).slice(0, 8);
     return `<div class="w"><div class="head" style="margin-top:14px"><button class="pill" data-a="month" data-n="-1">Back</button><b>${fmt(first, { month: "long", year: "numeric" })}</b><button class="pill" data-a="month" data-n="1">Next</button></div>
     <div class="cal">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => `<span>${x}</span>`).join("")}${Array.from({ length: cells }, (_, i) => { const n = start + i, o = on(n); return `<button data-a="day" data-n="${n}" class="${ds(n).slice(0, 7) !== mo ? "out" : ""} ${n === t ? "now" : ""}" aria-pressed="${n === d}" aria-label="${niceDay(n)}${o.length ? ", " + plural(o.length, "thing") : ""}">${+ds(n).slice(8)}<em>${o.slice(0, 3).map(x => `<i ${n === d ? "" : `style="background:${col(x)}"`}></i>`).join("")}</em></button>`; }).join("")}</div>
@@ -263,6 +267,7 @@ const A = {
   shut: () => sheet.close(), del: () => { F.del(); sheet.close(); }, menu, add: addMenu, names: namesForm, goshop: () => { go("shopping"); $("#shopI").focus(); }, remind: reminderForm, house: d => homeForm(d.id), pay: d => payForm(d.id), bill: d => billForm(d.id), billpaid: d => billForm(d.id, true), cost: d => costForm(d.id), event: d => eventForm(d.id), notice: d => noticeForm(d.id),
   settle: d => settleForm(d.id, d.n !== undefined && C.debts(C.balances(S()))[+d.n]), full: () => { full = !full; paint(); }, pickhome: d => { sel = d.id; full = false; paint(); },
   job: d => { const s = C.slots(S(), +/^w(-?\d+)-/.exec(d.id)[1]).find(x => x.key === d.id); s && setJob(s, !s.done); }, week: d => { const cw = C.weekOf(today()); week = d.n === "now" ? null : (week ?? cw) + +d.n; paint(); },
+  jobs: () => openForm({ title: "Cleaning jobs", fields: [{ html: `<div>${C.JOBS.map((n, i) => `<div class="row"><span class="g"><b>${n}</b><span class="soft" style="display:block;margin-top:2px">${C.JOBINFO[i]}</span></span></div>`).join("")}</div>` }] }),
   item: d => itemForm(d.id), unprice: d => { save("prices", d.id, null, "Price removed"); itemForm(d.n); },
   bought: d => { const x = S().shop[d.id]; x && DB.put("shop", d.id, { ...x, done: !x.done }); }, unshop: d => save("shop", d.id, null, "Removed"),
   clear: () => { const old = arr("shop").filter(x => x.done); old.forEach(x => DB.put("shop", x.id, null)); toast("Cleared", () => old.forEach(({ id, ...x }) => DB.put("shop", id, x))); }, shopcost: () => costForm("", "Groceries"),
@@ -293,6 +298,9 @@ view.addEventListener("submit", async e => {
 const setNote = t => { note = t; paint(); };
 $("#nav").innerHTML = TABS.map((t, i) => `<button data-go="${t}">${svg(I[t])}${NAMES[i]}</button>`).join("");
 $("#fam").innerHTML = `<button data-a="add" aria-label="Add">${svg(I.plus)}</button><h1 id="ttl"></h1><button data-a="menu" aria-label="Menu">${svg(I.menu)}</button>`;
+// The blue outline is only for people using a keyboard to move around.
+addEventListener("keydown", e => { if (e.key === "Tab") document.documentElement.classList.add("kb"); });
+addEventListener("pointerdown", () => document.documentElement.classList.remove("kb"));
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; if (!DB.ready()) paint(); });
 // One fixed size, like a normal app: no pinch or double-tap zoom.
 for (const g of ["gesturestart", "gesturechange", "gestureend", "dblclick"]) document.addEventListener(g, e => e.preventDefault(), { passive: false });

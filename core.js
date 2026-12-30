@@ -32,7 +32,7 @@ export function ledger(S, h, t, skip) {
 /* Chores: the three-week rotation the house already uses. Week 0 starts Monday 28 September 2026. */
 export const A0 = dn("2026-09-28"), weekOf = t => Math.floor((t - A0) / 7);
 const LA = [1, 0, 2], LAT = ["6 am", "11 am", "4 pm"], DI = [2, 1, 0], JOB = ["Lounge and dining", "Garage and stairs", "Kitchen"], CS = [2, 0, 1];
-export const JOBINFO = ["Surfaces, couch, mirrors and inside windows, floor, and sweep the deck.", "Sweep the garage, vacuum both sets of stairs and the upstairs hallway, wipe the laundry and washing machine, front entrance.", "Benches, sink, stovetop, microwave, cupboard and fridge fronts, and floor."];
+export const JOBS = JOB, JOBINFO = ["Surfaces, couch, mirrors and inside windows, floor, and sweep the deck.", "Sweep the garage, vacuum both sets of stairs and the upstairs hallway, wipe the laundry and washing machine, front entrance.", "Benches, sink, stovetop, microwave, cupboard and fridge fronts, and floor."];
 // Cleaning starts the weekend of 23 January 2027, then every second week.
 export const CLEAN0 = 16, nextClean = w => { const n = Math.max(CLEAN0, w + 1); return n + mod(n, 2); };
 export function slots(S, w) {
