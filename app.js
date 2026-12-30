@@ -254,6 +254,9 @@ const setNote = t => { note = t; paint(); };
 $("#nav").innerHTML = TABS.map((t, i) => `<button data-go="${t}">${svg(I[t])}${NAMES[i]}</button>`).join("");
 $("#fam").innerHTML = `<button data-a="add" aria-label="Add">${svg(I.plus)}</button><h1 id="ttl"></h1><button data-a="menu" aria-label="Menu">${svg(I.menu)}</button>`;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; if (!DB.ready()) paint(); });
+// One fixed size, like a normal app: no pinch or double-tap zoom.
+for (const g of ["gesturestart", "gesturechange", "dblclick"]) document.addEventListener(g, e => e.preventDefault(), { passive: false });
+document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 addEventListener("hashchange", () => go(location.hash)); document.addEventListener("visibilitychange", () => { if (!document.hidden && !sheet.open) paint(); });
 if ("serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js").catch(() => {}); navigator.serviceWorker.addEventListener("message", e => e.data && e.data.tab && go(e.data.tab)); }
 go(location.hash || "home"); DB.start(paint, setNote);

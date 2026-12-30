@@ -9,11 +9,12 @@
 --glass:#2a323c8c;--edge:inset 0 1px 0 #ffffff52,inset 1px 0 0 #ffffff1f,inset 0 -1px 0 #ffffff1a,inset 0 -9px 14px -11px #0009;--lift:0 0 0 .5px #ffffff1c,0 8px 26px #00000080;
 --blob:#ffffff24;--blobEdge:inset 0 1px 1px #ffffff66,inset 0 -1px 1px #ffffff26,0 1px 5px #0006}}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:pan-x pan-y;overflow-x:clip;overscroll-behavior:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.42 Body,"Helvetica Neue",Arial,sans-serif;-webkit-tap-highlight-color:transparent;overflow-x:clip}
 main{padding-bottom:calc(118px + env(safe-area-inset-bottom,0px))}.w{max-width:620px;margin:auto;padding:0 16px}
 h1,h2,h3,p{margin:0}h1{font-size:28px;line-height:1.12;font-weight:750;letter-spacing:-.025em}h2{font-size:20px;font-weight:700;letter-spacing:-.015em}
-button,input,select,textarea{font:inherit;color:inherit}button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;text-align:left}
+button,input,select,textarea{font:inherit;color:inherit}button{border:0;background:none;padding:0;cursor:pointer;touch-action:pan-x pan-y;text-align:left}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%}input::-webkit-date-and-time-value{text-align:left}
 :focus-visible{outline:3px solid var(--go);outline-offset:2px}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .soft{color:var(--soft)}.warn{color:var(--warn)}.ok{color:var(--ok)}.small{font-size:14.5px}.n{font-variant-numeric:tabular-nums}.r{text-align:right}
@@ -61,7 +62,7 @@ input,.f select,textarea{width:100%;min-height:50px;border:0;border-radius:12px;
 #nav::before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px)/5);border-radius:27px;background:var(--blob);box-shadow:var(--blobEdge);transform:translateX(calc(var(--i,0)*100%));transition:transform .42s cubic-bezier(.3,1.32,.45,1)}
 #nav button{position:relative;flex:1;min-height:56px;display:flex;align-items:center;justify-content:center;font-size:0;border-radius:28px;transition:transform .2s}#nav button:active{transform:scale(1.14)}#nav svg{width:27px;height:27px}#nav [aria-current] svg{stroke-width:2.8}
 #toast{position:fixed;z-index:9;left:16px;right:16px;bottom:calc(92px + var(--sb));max-width:480px;margin:auto;background:var(--ink);color:var(--bg);border-radius:16px;padding:6px 8px 6px 18px;display:flex;align-items:center;justify-content:space-between;min-height:52px;font-weight:550}#toast button{font-weight:700;padding:0 14px;min-height:44px}
-dialog{border:0;color:var(--ink);background:var(--sheet);border-radius:24px 24px 0 0;width:100%;max-width:640px;margin:auto auto 0;padding:22px 18px calc(20px + env(safe-area-inset-bottom,0px));max-height:92dvh;overflow:auto;overscroll-behavior:contain}dialog::backdrop{background:#0008}
+dialog{border:0;color:var(--ink);background:var(--sheet);border-radius:24px 24px 0 0;width:100%;max-width:640px;margin:auto auto 0;padding:22px 18px calc(20px + env(safe-area-inset-bottom,0px));max-height:92dvh;overflow:hidden auto;touch-action:pan-y;overscroll-behavior:contain}dialog::backdrop{background:#0008}
 .f{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px}.f>*{grid-column:1/-1}.f>.half{grid-column:auto}.f label{font-weight:550}.f label>input,.f label>select,.f label>textarea{margin-top:6px;font-weight:400}.f label.half{align-self:end}
 .pick{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;border:0;padding:0}.pick button{min-height:46px;border-radius:12px;padding:0 15px;font-weight:650;background:var(--paper);color:var(--ink)}.pick [aria-pressed=true].p0{background-color:var(--p0);color:var(--paper)}.pick [aria-pressed=true].p1{background-color:var(--p1);color:var(--paper)}.pick [aria-pressed=true].p2{background-color:var(--p2);color:var(--paper)}.pick [aria-pressed=true].x{background:var(--go);color:var(--onGo)}
 .err{background:var(--warnBg);color:var(--warn);border-radius:11px;padding:10px 14px}
