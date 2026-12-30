@@ -21,16 +21,18 @@ T.lastElementChild.onclick = () => { T.hidden = true; undoFn && undoFn(); };
 const save = (col, id, data, msg) => { const old = S()[col][id]; DB.put(col, id, data); if (msg) toast(msg, () => DB.put(col, id, old || null)); };
 
 /* ---- Forms: one sheet that every form uses ---- */
-let F = null;
+let F = null, menuTop = 0; const leaveForm = () => F && F.back ? F.back() : sheet.close();
 function openForm(o) {
-  sheet.classList.remove("menu"); F = { ...o, v: Object.fromEntries((o.fields || []).filter(f => f.k).map(f => [f.k, f.v])) };
-  freeToast(); sheet.innerHTML = `<form class="f" novalidate><h2 id="sheetH" tabindex="-1" autofocus style="font-size:22px">${esc(o.title)}</h2>${(o.fields || []).map(f => {
+  // Opened from the menu? Then stay inside it, with a way back.
+  const back = sheet.open && sheet.classList.contains("menu") ? menu : null; if (back && !(F && F.back)) menuTop = sheet.scrollTop; if (!back) sheet.classList.remove("menu");
+  F = { ...o, back, v: Object.fromEntries((o.fields || []).filter(f => f.k).map(f => [f.k, f.v])) };
+  freeToast(); sheet.innerHTML = `<form class="f" novalidate>${back ? `<div class="shead"><button type="button" data-a="shut" aria-label="Back to menu">${svg(I.back)}</button><h2 id="sheetH" tabindex="-1" autofocus>${esc(o.title)}</h2></div>` : `<h2 id="sheetH" tabindex="-1" autofocus style="font-size:22px">${esc(o.title)}</h2>`}${(o.fields || []).map(f => {
     if (f.html) return f.html; const id = "f-" + f.k, c = f.half ? "half" : "";
     if (f.t === "pick" || f.t === "many") return `<div role="group" aria-label="${esc(f.l)}"><span style="font-weight:550">${esc(f.l)}</span><div class="pick">${f.o.map(([v, l]) => `<button type="button" data-pick="${f.k}" data-v="${v}" class="x">${esc(l)}</button>`).join("")}</div></div>`;
     if (f.t === "sel") return `<label class="${c}" id="l-${f.k}">${f.l}<select id="${id}">${f.o.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(f.v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
     if (f.t === "area") return `<label class="${c}">${f.l}<textarea id="${id}" rows="4" maxlength="400">${esc(f.v)}</textarea></label>`;
     return `<label class="${c}" id="l-${f.k}">${f.l}<input id="${id}" type="${f.t === "money" ? "text" : f.t || "text"}" ${f.t === "money" ? 'inputmode="decimal" placeholder="0.00"' : `maxlength="80" placeholder="${esc(f.ph || "")}"`} autocomplete="off" value="${esc(f.v)}"></label>`;
-  }).join("")}<p id="info" class="soft" hidden></p><p class="err" role="alert" hidden></p><div class="bt" style="margin-top:4px">${o.save ? `<button class="go">${esc(o.ok || "Save")}</button>` : ""}<button type="button" class="pill" data-a="shut">${o.save ? "Cancel" : "Close"}</button>${o.del ? '<button type="button" class="pill warn" data-a="del">Delete</button>' : ""}</div></form>`;
+  }).join("")}<p id="info" class="soft" hidden></p><p class="err" role="alert" hidden></p><div class="bt" style="margin-top:4px">${o.save ? `<button class="go">${esc(o.ok || "Save")}</button>` : ""}${back && !o.save ? "" : `<button type="button" class="pill" data-a="shut">${o.save ? "Cancel" : "Close"}</button>`}${o.del ? '<button type="button" class="pill warn" data-a="del">Delete</button>' : ""}</div></form>`;
   picks(); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; o.live && o.live(read());
 }
 const fieldOf = k => F.fields.find(f => f.k === k);
@@ -38,9 +40,9 @@ function picks() { sheet.querySelectorAll("[data-pick]").forEach(b => { const f 
 function read() { for (const f of F.fields) if (f.k && f.t !== "pick" && f.t !== "many") F.v[f.k] = $("#f-" + f.k).value.trim(); return F.v; }
 const info = t => { $("#info").hidden = !t; $("#info").textContent = t || ""; };
 sheet.addEventListener("input", () => F && F.live && F.live(read()));
-sheet.addEventListener("submit", e => { e.preventDefault(); if (!F.save) return; const er = F.save(read()), p = sheet.querySelector(".err"); if (typeof er === "string") { p.textContent = er; p.hidden = false; p.scrollIntoView({ block: "nearest" }); } else sheet.close(); });
+sheet.addEventListener("submit", e => { e.preventDefault(); if (!F.save) return; const er = F.save(read()), p = sheet.querySelector(".err"); if (typeof er === "string") { p.textContent = er; p.hidden = false; p.scrollIntoView({ block: "nearest" }); } else leaveForm(); });
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
-sheet.addEventListener("close", () => { F = null; freeToast(); sheet.innerHTML = ""; });
+sheet.addEventListener("close", () => { F = null; menuTop = 0; sheet.classList.remove("menu"); freeToast(); sheet.innerHTML = ""; });
 const who = (k, l, v, extra = []) => ({ k, l, t: "pick", v, o: [...P.map(p => [p, nm(p)]), ...extra] });
 
 /* ---- Money forms ---- */
@@ -129,15 +131,15 @@ function reminderForm() {
   const T = [["rent", "Rent"], ["bills", "Bills"], ["chores", "Chores"], ["events", "Calendar"], ["notices", "Notices"]];
   openForm({ title: "Reminders on this phone", ok: R.on ? "Save" : "Turn on reminders", fields: [{ k: "kinds", l: "Remind me about", t: "many", v: T.filter(([k]) => R[k]).map(([k]) => k), o: T }, { k: "hour", l: "Time of day", t: "sel", v: R.hour, o: Array.from({ length: 14 }, (_, i) => [i + 7, C.time12(String(i + 7).padStart(2, "0") + ":00")]) },
     { html: `<p class="soft small">Rent and calendar: the day before. Bills: within three days, on the day, and if overdue. Your chores: Friday, and Sunday if any are left. Notices arrive within about 15 minutes, between 7 am and 10 pm.</p><p class="soft small" id="last"></p>${R.on ? '<div class="pick"><button type="button" data-a="test">Send a test</button><button type="button" data-a="off">Turn off</button></div>' : ""}${R.on ? `<div style="margin-top:20px"><b>Not popping up on screen?</b><p class="soft small" style="margin-top:4px">${iOS ? "In iPhone Settings, open Notifications, then Our house. Turn on Banners and Sounds. Also check that Focus or Do Not Disturb is off." : "Hold down one of the notifications and tap Settings. Set it to Alert, and turn on Pop on screen. Also check that Do Not Disturb is off."}</p></div>` : ""}` }],
-    save(v) { const p = { hour: +v.hour }; T.forEach(([k]) => p[k] = v.kinds.includes(k)); toast("Setting up reminders"); subscribe(p).catch(() => "Reminders couldn't be turned on. Try again.").then(er => { if (er) return toast(er); R = { on: true, ...p }; keepR(); toast("Reminders are on"); paint(); }); } });
+    save(v) { const p = { hour: +v.hour }; T.forEach(([k]) => p[k] = v.kinds.includes(k)); toast("Setting up reminders"); subscribe(p).catch(() => "Reminders couldn't be turned on. Try again.").then(er => { if (er) return toast(er); R = { on: true, ...p }; keepR(); toast("Reminders are on"); paint(); inMenu(); }); } });
   if (R.on) DB.service({ hello: 1 }).then(h => { const l = $("#last"); if (!l || !h) return; const m = h.last && Math.round((Date.now() - new Date(h.last)) / 6e4); l.textContent = !h.last ? "The service hasn't run a check yet. It should within 15 minutes." : m > 60 ? "The last check was over an hour ago, so reminders may be stopped." : `Last checked ${m < 1 ? "just now" : plural(m, "minute") + " ago"}.`; });
 }
 
 /* ---- Menus ---- */
-const VERSION = "11", say = (b, x) => { const v = b && b.querySelector(".v1"); if (v) v.textContent = x; return !!v; };
+const VERSION = "12", say = (b, x) => { const v = b && b.querySelector(".v1"); if (v) v.textContent = x; return !!v; };
 const mrow = (n, v, attr, c = "") => `<button type="button" class="mrow ${c}" ${attr}><span class="n1">${esc(n)}</span>${v === undefined ? "" : `<span class="v1" ${n === "House code" ? 'id="code"' : ""}>${esc(v)}</span>`}</button>`;
 function openMenu(title, groups, tall) {
-  F = { fields: [] }; freeToast(); sheet.innerHTML = `<div class="shead"><button type="button" data-a="shut" aria-label="Back">${svg(I.back)}</button><h2 id="sheetH" tabindex="-1" autofocus>${title}</h2></div>${groups.map(([h, r]) => `<section class="mg"><h3>${h}</h3><div class="list">${r.join("")}</div></section>`).join("")}`;
+  F = { fields: [], live: null }; freeToast(); sheet.innerHTML = `<div class="shead"><button type="button" data-a="shut" aria-label="Back">${svg(I.back)}</button><h2 id="sheetH" tabindex="-1" autofocus>${title}</h2></div>${groups.map(([h, r]) => `<section class="mg"><h3>${h}</h3><div class="list">${r.join("")}</div></section>`).join("")}`;
   sheet.classList.toggle("menu", !!tall); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0;
 }
 const addMenu = () => openMenu("Add", [["Money", [mrow("Rent payment", undefined, 'data-a="pay"'), mrow("Bill", undefined, 'data-a="bill"'), mrow("Shared cost", undefined, 'data-a="cost"')]], ["House", [mrow("Shopping item", undefined, 'data-a="goshop"'), mrow("Calendar event", undefined, 'data-a="event"'), mrow("Notice", undefined, 'data-a="notice"')]]]);
@@ -149,8 +151,11 @@ async function menu() {
     ...(loc ? [] : [["Housemates", [mrow("House code", "Loading", 'data-a="copy"', "end"), mrow("Install on a phone", undefined, 'data-a="how"'), mrow("Change the house code", undefined, 'data-a="newcode"')]]]),
     ["Backup", [mrow("Save a backup", undefined, 'data-a="backup"'), mrow("Restore a backup", undefined, 'data-a="restore"')]],
     ["Account", [mrow(loc ? "Clear this trial" : "Sign out on this phone", undefined, 'data-a="leave"', "end warn")]]], true);
+  sheet.scrollTop = menuTop; menuTop = 0;
   if (!loc) { const c = await DB.rpc("house_code"); if ($("#code")) $("#code").textContent = typeof c === "string" ? c : "You're offline"; }
 }
+// Refresh the menu if that is what is showing.
+const inMenu = () => { if (sheet.open && sheet.classList.contains("menu") && $("#sheetH").textContent === "Menu") menu(); };
 function namesForm() {
   const o = house();
   openForm({ title: "Names", fields: [{ k: "name", l: "House name", v: o.name }, ...P.map(p => ({ k: "n" + p, l: "Person " + (p + 1), v: o.people[p] })), who("me", "This phone belongs to", DB.me())],
@@ -162,7 +167,7 @@ async function saveFile() {
   if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === "AbortError") return; } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 }
-function loadFile() { const i = document.createElement("input"); i.type = "file"; i.hidden = true; document.body.append(i); i.accept = ".json,application/json"; i.onchange = async () => { try { const n = DB.restore(await i.files[0].text()); sheet.close(); toast(plural(n, "record") + " restored"); } catch { toast("That isn't an Our house backup."); } i.remove(); }; i.click(); }
+function loadFile() { const i = document.createElement("input"); i.type = "file"; i.hidden = true; document.body.append(i); i.accept = ".json,application/json"; i.onchange = async () => { try { const n = DB.restore(await i.files[0].text()); toast(plural(n, "record") + " restored"); } catch { toast("That isn't an Our house backup."); } i.remove(); }; i.click(); }
 
 /* ---- Screens ---- */
 const tick = (a, id, on, l, c = "") => `<button class="tick ${c}" data-a="${a}" data-id="${esc(id)}" aria-pressed="${!!on}" aria-label="${esc(l)}"><i></i></button>`;
@@ -265,7 +270,7 @@ function go(h) { const [a, b] = String(h).replace(/^#/, "").split("/"); tab = TA
 
 const setJob = (s, done) => DB.put("chores", s.key, done ? { done: true } : null);
 const A = {
-  shut: () => sheet.close(), del: () => { F.del(); sheet.close(); }, menu, add: addMenu, names: namesForm, goshop: () => { go("shopping"); $("#shopI").focus(); }, remind: reminderForm, house: d => homeForm(d.id), pay: d => payForm(d.id), bill: d => billForm(d.id), billpaid: d => billForm(d.id, true), cost: d => costForm(d.id), event: d => eventForm(d.id), notice: d => noticeForm(d.id),
+  shut: leaveForm, del: () => { F.del(); leaveForm(); }, menu, add: addMenu, names: namesForm, goshop: () => { go("shopping"); $("#shopI").focus(); }, remind: reminderForm, house: d => homeForm(d.id), pay: d => payForm(d.id), bill: d => billForm(d.id), billpaid: d => billForm(d.id, true), cost: d => costForm(d.id), event: d => eventForm(d.id), notice: d => noticeForm(d.id),
   settle: d => settleForm(d.id, d.n !== undefined && C.debts(C.balances(S()))[+d.n]), full: () => { full = !full; paint(); }, pickhome: d => { sel = d.id; full = false; paint(); },
   job: d => { const s = C.slots(S(), +/^w(-?\d+)-/.exec(d.id)[1]).find(x => x.key === d.id); s && setJob(s, !s.done); }, week: d => { const cw = C.weekOf(today()); week = d.n === "now" ? null : (week ?? cw) + +d.n; paint(); },
   jobs: () => openForm({ title: "Cleaning jobs", fields: [{ html: `<div>${C.JOBS.map((n, i) => `<div class="row"><span class="g"><b>${n}</b><span class="soft" style="display:block;margin-top:2px">${C.JOBINFO[i]}</span></span></div>`).join("")}</div>` }] }),
@@ -279,10 +284,10 @@ const A = {
   sharelink: async () => { const u = location.origin + location.pathname; try { if (navigator.share) await navigator.share({ title: "Our house", url: u }); else { await navigator.clipboard.writeText(u); toast("Link copied"); } } catch {} }, install: async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; paint(); },
   update: async (d, b) => { say(b, "Checking"); try { const live = /house-(\d+)/.exec(await (await fetch("sw.js?t=" + Date.now(), { cache: "no-store" })).text())[1]; if (+live <= +VERSION) return void say(b, VERSION + ", up to date"); say(b, "Updating to " + live); const r = await navigator.serviceWorker.getRegistration(); r && await r.update(); setTimeout(() => location.reload(), 1500); } catch { say(b, "Can't check while offline"); } },
   copy: async (d, b) => { const c = $("#code"), x = c.textContent; if (!/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(x)) return; let ok = true; try { await navigator.clipboard.writeText(x); } catch { ok = false; } c.textContent = ok ? "Copied" : "Hold the code to copy it"; setTimeout(() => { if (c.isConnected) c.textContent = x; }, 1600); }, backup: saveFile, restore: loadFile,
-  newcode: () => ask("Change the house code?", "The other phones will be signed out straight away. Send the new code to whoever should get back in.", "Change code", async () => toast(await DB.rpc("change_code") ? "Code changed. The new one is in the menu." : "The code couldn't be changed. Try again.")),
+  newcode: () => ask("Change the house code?", "The other phones will be signed out straight away. Send the new code to whoever should get back in.", "Change code", async () => { const ok = await DB.rpc("change_code"); inMenu(); toast(ok ? "Code changed. The new one is in the menu." : "The code couldn't be changed. Try again."); }),
   leave: () => ask(DB.isLocal() ? "Clear this trial?" : "Sign out on this phone?", DB.isLocal() ? "Everything you entered while trying the app will be deleted from this phone." : DB.waiting() ? "Some changes haven't been shared yet and will be lost. Everything already shared stays with the house." : "Your house records stay safe. You'll need the house code to get back in.", DB.isLocal() ? "Clear trial" : "Sign out", async () => { try { await unsubscribe(); } catch {} R = { ...R, on: false }; keepR(); await DB.leave(); location.reload(); }),
   test: async (d, b) => { b.textContent = "Sending"; const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(), r = s && await DB.service({ test: s.endpoint }); toast(r && r.ok ? "Test sent. It should appear in a few seconds." : "The test didn't go through. Turn reminders off and on, then try again."); if (b.isConnected) b.textContent = "Send a test"; },
-  off: async () => { await unsubscribe().catch(() => {}); R.on = false; keepR(); sheet.close(); toast("Reminders are off on this phone"); }
+  off: async () => { await unsubscribe().catch(() => {}); R.on = false; keepR(); leaveForm(); toast("Reminders are off on this phone"); }
 };
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;

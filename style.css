@@ -83,3 +83,4 @@ body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}input,
 .itm{min-height:44px}.lab{font-size:14.5px;font-weight:600;color:var(--soft);margin:0}.link{display:grid;place-items:center;text-decoration:none;color:var(--go)}
 .arrows{display:flex;gap:8px;flex:none}.arrows button{width:44px;height:44px;border-radius:50%;background:var(--paper);display:grid;place-items:center}.arrows svg{width:20px;height:20px}
 .job1{min-height:54px;padding:8px 0;align-items:flex-start}.job1 .g{padding-top:5px}.job1>.soft{padding-top:5px}.job1 .tick{margin-top:-3px}.job1 b{font-size:17px}
+.f>.shead{margin-bottom:4px}.menu .bt .go{flex:1}
