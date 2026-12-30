@@ -15,15 +15,16 @@ const EM = { Power: "Power", Internet: "Internet", Water: "Water", Gas: "Gas", O
 let tab = "home", seg = "rent", week = null, day = null, month = null, sel = "", full = false, installEvt = null, note = "";
 const arr = c => Object.entries(S()[c]).map(([id, x]) => ({ ...x, id }));
 
-let remStep = false, inBrowser = false, tT, undoFn; function toast(t, u) { const b = $("#toast"); b.firstElementChild.textContent = t; undoFn = u; b.lastElementChild.hidden = !u; b.hidden = false; clearTimeout(tT); tT = setTimeout(() => b.hidden = true, 6000); }
-$("#toast button").onclick = () => { $("#toast").hidden = true; undoFn && undoFn(); };
+let remStep = false, inBrowser = false, tT, undoFn; const T = $("#toast"), freeToast = () => { if (T.parentNode !== document.body) document.body.append(T); };
+function toast(t, u) { (sheet.open ? sheet : document.body).append(T); T.firstElementChild.textContent = t; undoFn = u; T.lastElementChild.hidden = !u; T.hidden = false; clearTimeout(tT); tT = setTimeout(() => T.hidden = true, 6000); }
+T.lastElementChild.onclick = () => { T.hidden = true; undoFn && undoFn(); };
 const save = (col, id, data, msg) => { const old = S()[col][id]; DB.put(col, id, data); if (msg) toast(msg, () => DB.put(col, id, old || null)); };
 
 /* ---- Forms: one sheet that every form uses ---- */
 let F = null;
 function openForm(o) {
   sheet.classList.remove("menu"); F = { ...o, v: Object.fromEntries((o.fields || []).filter(f => f.k).map(f => [f.k, f.v])) };
-  sheet.innerHTML = `<form class="f" novalidate><h2 id="sheetH" tabindex="-1" autofocus style="font-size:22px">${esc(o.title)}</h2>${(o.fields || []).map(f => {
+  freeToast(); sheet.innerHTML = `<form class="f" novalidate><h2 id="sheetH" tabindex="-1" autofocus style="font-size:22px">${esc(o.title)}</h2>${(o.fields || []).map(f => {
     if (f.html) return f.html; const id = "f-" + f.k, c = f.half ? "half" : "";
     if (f.t === "pick" || f.t === "many") return `<div role="group" aria-label="${esc(f.l)}"><span style="font-weight:550">${esc(f.l)}</span><div class="pick">${f.o.map(([v, l]) => `<button type="button" data-pick="${f.k}" data-v="${v}" class="x">${esc(l)}</button>`).join("")}</div></div>`;
     if (f.t === "sel") return `<label class="${c}" id="l-${f.k}">${f.l}<select id="${id}">${f.o.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(f.v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
@@ -39,7 +40,7 @@ const info = t => { $("#info").hidden = !t; $("#info").textContent = t || ""; };
 sheet.addEventListener("input", () => F && F.live && F.live(read()));
 sheet.addEventListener("submit", e => { e.preventDefault(); if (!F.save) return; const er = F.save(read()), p = sheet.querySelector(".err"); if (typeof er === "string") { p.textContent = er; p.hidden = false; p.scrollIntoView({ block: "nearest" }); } else sheet.close(); });
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
-sheet.addEventListener("close", () => { F = null; sheet.innerHTML = ""; });
+sheet.addEventListener("close", () => { F = null; freeToast(); sheet.innerHTML = ""; });
 const who = (k, l, v, extra = []) => ({ k, l, t: "pick", v, o: [...P.map(p => [p, nm(p)]), ...extra] });
 
 /* ---- Money forms ---- */
@@ -127,16 +128,16 @@ function reminderForm() {
   if (why) return openForm({ title: "Reminders", fields: [{ html: `<p>${why}</p>` }] });
   const T = [["rent", "Rent"], ["bills", "Bills"], ["chores", "Chores"], ["events", "Calendar"], ["notices", "Notices"]];
   openForm({ title: "Reminders on this phone", ok: R.on ? "Save" : "Turn on reminders", fields: [{ k: "kinds", l: "Remind me about", t: "many", v: T.filter(([k]) => R[k]).map(([k]) => k), o: T }, { k: "hour", l: "Time of day", t: "sel", v: R.hour, o: Array.from({ length: 14 }, (_, i) => [i + 7, C.time12(String(i + 7).padStart(2, "0") + ":00")]) },
-    { html: `<p class="soft small">Rent and calendar: the day before. Bills: within three days, on the day, and if overdue. Your chores: Friday, and Sunday if any are left. Notices arrive within about 15 minutes, between 7 am and 10 pm.</p><p class="soft small" id="last"></p>${R.on ? '<div class="pick"><button type="button" data-a="test">Send a test</button><button type="button" data-a="off">Turn off</button></div>' : ""}` }],
+    { html: `<p class="soft small">Rent and calendar: the day before. Bills: within three days, on the day, and if overdue. Your chores: Friday, and Sunday if any are left. Notices arrive within about 15 minutes, between 7 am and 10 pm.</p><p class="soft small" id="last"></p>${R.on ? '<div class="pick"><button type="button" data-a="test">Send a test</button><button type="button" data-a="off">Turn off</button></div>' : ""}${R.on ? `<div style="margin-top:20px"><b>Not popping up on screen?</b><p class="soft small" style="margin-top:4px">${iOS ? "In iPhone Settings, open Notifications, then Our house. Turn on Banners and Sounds. Also check that Focus or Do Not Disturb is off." : "Hold down one of the notifications and tap Settings. Set it to Alert, and turn on Pop on screen. Also check that Do Not Disturb is off."}</p></div>` : ""}` }],
     save(v) { const p = { hour: +v.hour }; T.forEach(([k]) => p[k] = v.kinds.includes(k)); toast("Setting up reminders"); subscribe(p).catch(() => "Reminders couldn't be turned on. Try again.").then(er => { if (er) return toast(er); R = { on: true, ...p }; keepR(); toast("Reminders are on"); paint(); }); } });
   if (R.on) DB.service({ hello: 1 }).then(h => { const l = $("#last"); if (!l || !h) return; const m = h.last && Math.round((Date.now() - new Date(h.last)) / 6e4); l.textContent = !h.last ? "The service hasn't run a check yet. It should within 15 minutes." : m > 60 ? "The last check was over an hour ago, so reminders may be stopped." : `Last checked ${m < 1 ? "just now" : plural(m, "minute") + " ago"}.`; });
 }
 
 /* ---- Menus ---- */
-const VERSION = "10";
+const VERSION = "11", say = (b, x) => { const v = b && b.querySelector(".v1"); if (v) v.textContent = x; return !!v; };
 const mrow = (n, v, attr, c = "") => `<button type="button" class="mrow ${c}" ${attr}><span class="n1">${esc(n)}</span>${v === undefined ? "" : `<span class="v1" ${n === "House code" ? 'id="code"' : ""}>${esc(v)}</span>`}</button>`;
 function openMenu(title, groups, tall) {
-  F = { fields: [] }; sheet.innerHTML = `<div class="shead"><button type="button" data-a="shut" aria-label="Back">${svg(I.back)}</button><h2 id="sheetH" tabindex="-1" autofocus>${title}</h2></div>${groups.map(([h, r]) => `<section class="mg"><h3>${h}</h3><div class="list">${r.join("")}</div></section>`).join("")}`;
+  F = { fields: [] }; freeToast(); sheet.innerHTML = `<div class="shead"><button type="button" data-a="shut" aria-label="Back">${svg(I.back)}</button><h2 id="sheetH" tabindex="-1" autofocus>${title}</h2></div>${groups.map(([h, r]) => `<section class="mg"><h3>${h}</h3><div class="list">${r.join("")}</div></section>`).join("")}`;
   sheet.classList.toggle("menu", !!tall); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0;
 }
 const addMenu = () => openMenu("Add", [["Money", [mrow("Rent payment", undefined, 'data-a="pay"'), mrow("Bill", undefined, 'data-a="bill"'), mrow("Shared cost", undefined, 'data-a="cost"')]], ["House", [mrow("Shopping item", undefined, 'data-a="goshop"'), mrow("Calendar event", undefined, 'data-a="event"'), mrow("Notice", undefined, 'data-a="notice"')]]]);
@@ -161,7 +162,7 @@ async function saveFile() {
   if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === "AbortError") return; } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 }
-function loadFile() { const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json"; i.onchange = async () => { try { const n = DB.restore(await i.files[0].text()); sheet.close(); toast(plural(n, "record") + " restored"); } catch { toast("That isn't an Our house backup."); } }; i.click(); }
+function loadFile() { const i = document.createElement("input"); i.type = "file"; i.hidden = true; document.body.append(i); i.accept = ".json,application/json"; i.onchange = async () => { try { const n = DB.restore(await i.files[0].text()); sheet.close(); toast(plural(n, "record") + " restored"); } catch { toast("That isn't an Our house backup."); } i.remove(); }; i.click(); }
 
 /* ---- Screens ---- */
 const tick = (a, id, on, l, c = "") => `<button class="tick ${c}" data-a="${a}" data-id="${esc(id)}" aria-pressed="${!!on}" aria-label="${esc(l)}"><i></i></button>`;
@@ -276,11 +277,11 @@ const A = {
   remon: async (d, b) => { const er = view.querySelector(".err"); b.disabled = true; b.textContent = "Turning on"; const t = await subscribe({ ...C.PREFS }).catch(() => "Reminders couldn't be turned on. Try again."); if (t) { b.disabled = false; b.textContent = "Try again"; if (er) { er.textContent = t; er.hidden = false; } return; } R = { on: true, ...C.PREFS }; keepR(); remStep = false; go("home"); toast("Reminders are on"); },
   askrem: () => { remStep = true; go("home"); },
   sharelink: async () => { const u = location.origin + location.pathname; try { if (navigator.share) await navigator.share({ title: "Our house", url: u }); else { await navigator.clipboard.writeText(u); toast("Link copied"); } } catch {} }, install: async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; paint(); },
-  update: async () => { toast("Checking for updates"); try { const r = await navigator.serviceWorker.getRegistration(); r && await r.update(); } catch {} setTimeout(() => location.reload(), 1500); },
-  copy: async () => { try { await navigator.clipboard.writeText($("#code").textContent); toast("House code copied"); } catch { toast("Press and hold the code to copy it."); } }, backup: saveFile, restore: loadFile,
+  update: async (d, b) => { say(b, "Checking"); try { const live = /house-(\d+)/.exec(await (await fetch("sw.js?t=" + Date.now(), { cache: "no-store" })).text())[1]; if (+live <= +VERSION) return void say(b, VERSION + ", up to date"); say(b, "Updating to " + live); const r = await navigator.serviceWorker.getRegistration(); r && await r.update(); setTimeout(() => location.reload(), 1500); } catch { say(b, "Can't check while offline"); } },
+  copy: async (d, b) => { const c = $("#code"), x = c.textContent; if (!/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(x)) return; let ok = true; try { await navigator.clipboard.writeText(x); } catch { ok = false; } c.textContent = ok ? "Copied" : "Hold the code to copy it"; setTimeout(() => { if (c.isConnected) c.textContent = x; }, 1600); }, backup: saveFile, restore: loadFile,
   newcode: () => ask("Change the house code?", "The other phones will be signed out straight away. Send the new code to whoever should get back in.", "Change code", async () => toast(await DB.rpc("change_code") ? "Code changed. The new one is in the menu." : "The code couldn't be changed. Try again.")),
   leave: () => ask(DB.isLocal() ? "Clear this trial?" : "Sign out on this phone?", DB.isLocal() ? "Everything you entered while trying the app will be deleted from this phone." : DB.waiting() ? "Some changes haven't been shared yet and will be lost. Everything already shared stays with the house." : "Your house records stay safe. You'll need the house code to get back in.", DB.isLocal() ? "Clear trial" : "Sign out", async () => { try { await unsubscribe(); } catch {} R = { ...R, on: false }; keepR(); await DB.leave(); location.reload(); }),
-  test: async () => { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(), r = s && await DB.service({ test: s.endpoint }); toast(r && r.ok ? "Test sent. It should appear in a few seconds." : "The test didn't go through. Turn reminders off and on, then try again."); },
+  test: async (d, b) => { b.textContent = "Sending"; const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(), r = s && await DB.service({ test: s.endpoint }); toast(r && r.ok ? "Test sent. It should appear in a few seconds." : "The test didn't go through. Turn reminders off and on, then try again."); if (b.isConnected) b.textContent = "Send a test"; },
   off: async () => { await unsubscribe().catch(() => {}); R.on = false; keepR(); sheet.close(); toast("Reminders are off on this phone"); }
 };
 document.addEventListener("click", e => {
