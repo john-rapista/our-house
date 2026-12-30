@@ -1,0 +1,263 @@
+import * as C from "./core.js";
+import * as DB from "./store.js";
+const { cash, dn, ds, nice, niceDay, fmt, mod } = C, $ = s => document.querySelector(s), view = $("#view"), sheet = $("#sheet");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const today = () => C.nzNow().t, uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const cents = v => { const r = String(v).replace(/[$,\s]/g, ""); return /^\d+(\.\d{1,2})?$/.test(r) ? Math.round(+r * 100) : 0; }, money = c => (c / 100).toFixed(2);
+const S = () => DB.S(), house = () => S().settings.house || { name: "Our house", people: ["One", "Two", "Three"] }, P = [0, 1, 2];
+const nm = p => P.includes(p) ? house().people[p] : "All three", you = p => p === DB.me() ? "You" : nm(p);
+const av = p => P.includes(p) ? `<span class="av p${p}" aria-hidden="true">${esc([...nm(p)][0])}</span>` : `<span class="av" aria-hidden="true">3</span>`;
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s"), svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I = { home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', money: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>', chores: '<path d="M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7"/>', shopping: '<path d="M4 8h16l-1.500 12h-13zM8.500 8a3.500 3.500 0 0 1 7 0"/>', calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', plus: '<path d="M12 5v14M5 12h14"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', back: '<path d="M15 5l-7 7 7 7"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>', swap: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>', go: '<path d="M9 6l6 6-6 6"/>',
+  Power: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', Internet: '<path d="M3 9c5-5 13-5 18 0M6.500 13c3-3 8-3 11 0M12 18h.01"/>', Water: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>', Gas: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-4 3-5 0 2 1 3 2 3 1-3 0-6 1-9z"/>', Other: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>' };
+const TABS = ["home", "money", "chores", "shopping", "calendar"], NAMES = ["Home", "Money", "Chores", "Shopping", "Calendar"], KINDS = ["Power", "Internet", "Water", "Gas", "Other"];
+const EM = { Power: "⚡", Internet: "🛜", Water: "💧", Gas: "🔥", Other: "🧾" }, mi = e => `<span class="mi" aria-hidden="true">${e}</span>`;
+let tab = "home", seg = "rent", week = null, day = null, month = null, sel = "", full = false, installEvt = null, note = "";
+const arr = c => Object.entries(S()[c]).map(([id, x]) => ({ ...x, id }));
+
+let tT, undoFn; function toast(t, u) { const b = $("#toast"); b.firstElementChild.textContent = t; undoFn = u; b.lastElementChild.hidden = !u; b.hidden = false; clearTimeout(tT); tT = setTimeout(() => b.hidden = true, 6000); }
+$("#toast button").onclick = () => { $("#toast").hidden = true; undoFn && undoFn(); };
+const save = (col, id, data, msg) => { const old = S()[col][id]; DB.put(col, id, data); if (msg) toast(msg, () => DB.put(col, id, old || null)); };
+
+/* ---- Forms: one sheet that every form uses ---- */
+let F = null;
+function openForm(o) {
+  sheet.classList.remove("menu"); F = { ...o, v: Object.fromEntries((o.fields || []).filter(f => f.k).map(f => [f.k, f.v])) };
+  sheet.innerHTML = `<form class="f" novalidate><h2 id="sheetH" style="font-size:22px">${esc(o.title)}</h2>${(o.fields || []).map(f => {
+    if (f.html) return f.html; const id = "f-" + f.k, c = f.half ? "half" : "";
+    if (f.t === "pick" || f.t === "many") return `<div role="group" aria-label="${esc(f.l)}"><span style="font-weight:550">${esc(f.l)}</span><div class="pick">${f.o.map(([v, l]) => `<button type="button" data-pick="${f.k}" data-v="${v}" class="${typeof v === "number" ? "p" + v : "x"}">${esc(l)}</button>`).join("")}</div></div>`;
+    if (f.t === "sel") return `<label class="${c}" id="l-${f.k}">${f.l}<select id="${id}">${f.o.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(f.v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    if (f.t === "area") return `<label class="${c}">${f.l}<textarea id="${id}" rows="4" maxlength="400">${esc(f.v)}</textarea></label>`;
+    return `<label class="${c}" id="l-${f.k}">${f.l}<input id="${id}" type="${f.t === "money" ? "text" : f.t || "text"}" ${f.t === "money" ? 'inputmode="decimal" placeholder="0.00"' : `maxlength="80" placeholder="${esc(f.ph || "")}"`} autocomplete="off" value="${esc(f.v)}"></label>`;
+  }).join("")}<p id="info" class="soft" hidden></p><p class="err" role="alert" hidden></p><div class="bt" style="margin-top:4px">${o.save ? `<button class="go">${esc(o.ok || "Save")}</button>` : ""}<button type="button" class="pill" data-a="shut">${o.save ? "Cancel" : "Close"}</button>${o.del ? '<button type="button" class="pill warn" data-a="del">Delete</button>' : ""}</div></form>`;
+  picks(); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; o.live && o.live(read());
+}
+const fieldOf = k => F.fields.find(f => f.k === k);
+function picks() { sheet.querySelectorAll("[data-pick]").forEach(b => { const f = fieldOf(b.dataset.pick), v = f.o.find(x => String(x[0]) === b.dataset.v)[0], c = F.v[f.k]; b.setAttribute("aria-pressed", f.t === "many" ? c.includes(v) : c === v); }); }
+function read() { for (const f of F.fields) if (f.k && f.t !== "pick" && f.t !== "many") F.v[f.k] = $("#f-" + f.k).value.trim(); return F.v; }
+const info = t => { $("#info").hidden = !t; $("#info").textContent = t || ""; };
+sheet.addEventListener("input", () => F && F.live && F.live(read()));
+sheet.addEventListener("submit", e => { e.preventDefault(); if (!F.save) return; const er = F.save(read()), p = sheet.querySelector(".err"); if (typeof er === "string") { p.textContent = er; p.hidden = false; p.scrollIntoView({ block: "nearest" }); } else sheet.close(); });
+sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
+sheet.addEventListener("close", () => { F = null; sheet.innerHTML = ""; });
+const who = (k, l, v, extra = []) => ({ k, l, t: "pick", v, o: [...P.map(p => [p, nm(p)]), ...extra] });
+
+/* ---- Money forms ---- */
+const cur = () => C.currentHome(S(), today(), sel);
+function payForm(id) {
+  const h = cur(); if (!h) return homeForm(); const p = S().rentpay[id], L = C.ledger(S(), h, today(), p && id), un = L.W.filter(w => !w.paid), sum = a => a.reduce((s, w) => s + w.due - w.got, 0);
+  openForm({ title: p ? "Edit rent payment" : "Record rent payment", fields: [
+    { html: `<div class="pick">${[1, 2, 4].map(n => `<button type="button" data-fill="${money(sum(un.slice(0, n)))}">${plural(n, "week")}</button>`).join("")}</div>` },
+    { k: "amount", l: "Amount", t: "money", half: 1, v: money(p ? p.amount : sum(un.slice(0, 2))) }, { k: "date", l: "Date paid", t: "date", half: 1, v: p ? p.date : ds(today()) },
+    who("by", "Paid by", p ? p.by : "all", [["all", "All three"]]), { k: "ref", l: "Reference (optional)", v: p ? p.ref : "" }],
+    live(v) { let left = cents(v.amount), last = null, part = 0; for (const w of un) { const d = w.due - w.got; if (left >= d) { left -= d; last = w; } else { part = left; break; } } info(!cents(v.amount) ? "" : last ? `Covers ${nice(un[0].a)} to ${nice(last.z)}${part ? `, plus ${cash(part)} towards the next week` : ""}.` : un[0] ? `Part payment for the week of ${nice(un[0].a)}.` : "Every week is already paid."); },
+    save(v) { const amount = cents(v.amount); if (!amount) return "Enter an amount, such as 2200."; if (!v.date) return "Pick the date it was paid."; save("rentpay", p ? id : uid(), { home: h.id, amount, date: v.date, by: v.by, ref: v.ref, at: p ? p.at : Date.now() }, "Payment saved"); },
+    del: p && (() => save("rentpay", id, null, "Payment deleted")) });
+}
+function homeForm(id) {
+  const h = S().homes[id] || {}, e = !!S().homes[id];
+  openForm({ title: e ? "House and rent" : "Add a house", fields: [{ k: "name", l: "Name", v: h.name || "", ph: "Street or suburb" }, { k: "rent", l: "Rent a week", t: "money", half: 1, v: h.rent ? money(h.rent) : "" }, { k: "start", l: "First day", t: "date", half: 1, v: h.start || "" }, { k: "end", l: "Last day (optional)", t: "date", v: h.end || "" }, { k: "rent2", l: "New rent (optional)", t: "money", half: 1, v: h.rent2 ? money(h.rent2) : "" }, { k: "from2", l: "New rent from", t: "date", half: 1, v: h.from2 || "" }],
+    save(v) { const rent = cents(v.rent), rent2 = cents(v.rent2); if (!v.name) return "Give the house a name."; if (!rent) return "Enter the weekly rent."; if (!v.start) return "Pick the first day."; if (v.end && v.end < v.start) return "The last day is before the first day."; if (!rent2 !== !v.from2) return "Enter both the new rent and the date it starts."; const k = e ? id : uid(); sel = k; save("homes", k, { name: v.name, rent, start: v.start, end: v.end, rent2, from2: v.from2 }, "House saved"); } });
+}
+function billForm(id, paying) {
+  const b = S().bills[id];
+  openForm({ title: paying ? "Mark bill as paid" : b ? "Edit bill" : "Add a bill", fields: [{ k: "kind", l: "Type", t: "sel", half: 1, v: b ? b.kind : "Power", o: KINDS.map(k => [k, k]) }, { k: "amount", l: "Amount", t: "money", half: 1, v: b ? money(b.amount) : "" }, { k: "due", l: "Due date", t: "date", v: b ? b.due : ds(today() + 14) }, { k: "note", l: "Period or note (optional)", v: b ? b.note : "", ph: "15 Jan to 14 Feb" },
+    who("by", "Paid by", b && b.paidOn ? b.by : paying ? DB.me() : "", [["all", "All three"], ["", "Not paid yet"]]), { k: "paidOn", l: "Date paid", t: "date", v: b && b.paidOn || ds(today()) }],
+    live(v) { $("#l-paidOn").hidden = v.by === ""; const a = cents(v.amount); info(P.includes(v.by) && a ? `${nm(v.by)} paid, so the other two each owe about ${cash(Math.round(a / 3))} in Settle up.` : v.by === "all" ? "Everyone paid their own share, so nobody owes anything." : ""); },
+    save(v) { const amount = cents(v.amount); if (!amount) return "Enter an amount, such as 184.50."; if (!v.due) return "Pick the due date."; if (v.by !== "" && !v.paidOn) return "Pick the date it was paid."; save("bills", b ? id : uid(), { kind: v.kind, amount, due: v.due, note: v.note, by: v.by, paidOn: v.by === "" ? "" : v.paidOn, at: b ? b.at : Date.now() }, "Bill saved"); },
+    del: b && (() => save("bills", id, null, "Bill deleted")) });
+}
+function costForm(id, preset) {
+  const c = S().costs[id];
+  openForm({ title: c ? "Edit shared cost" : "Add a shared cost", fields: [{ k: "what", l: "What was it for?", v: c ? c.what : preset || "", ph: "Groceries" }, { k: "amount", l: "Amount", t: "money", half: 1, v: c ? money(c.amount) : "" }, { k: "date", l: "Date", t: "date", half: 1, v: c ? c.date : ds(today()) }, who("by", "Who paid?", c ? c.by : DB.me()), { k: "split", l: "Split between", t: "many", v: c ? [...c.split] : [0, 1, 2], o: P.map(p => [p, nm(p)]) }],
+    live(v) { const a = cents(v.amount), n = v.split.length; info(a && n ? `${n > 1 && a % n ? "About " : ""}${cash(Math.floor(a / n))} each.` : ""); },
+    save(v) { const amount = cents(v.amount); if (!v.what) return "Say what it was for."; if (!amount) return "Enter an amount, such as 86.40."; if (!v.date) return "Pick the date."; if (!v.split.length) return "Pick who shares the cost."; save("costs", c ? id : uid(), { what: v.what, amount, date: v.date, by: v.by, split: [...v.split].sort(), at: c ? c.at : Date.now() }, "Cost saved"); },
+    del: c && (() => save("costs", id, null, "Cost deleted")) });
+}
+function settleForm(id, d) {
+  const c = S().settle[id] || d || { from: DB.me(), to: P.find(p => p !== DB.me()), amount: 0 }, e = !!S().settle[id];
+  openForm({ title: e ? "Edit repayment" : "Record a repayment", ok: "Save repayment", fields: [who("from", "Who paid?", c.from), who("to", "Who got it?", c.to), { k: "amount", l: "Amount", t: "money", half: 1, v: c.amount ? money(c.amount) : "" }, { k: "date", l: "Date", t: "date", half: 1, v: c.date || ds(today()) }],
+    save(v) { const amount = cents(v.amount); if (v.from === v.to) return "Pick two different people."; if (!amount) return "Enter an amount, such as 40."; if (!v.date) return "Pick the date."; save("settle", e ? id : uid(), { from: v.from, to: v.to, amount, date: v.date, at: c.at || Date.now() }, "Repayment saved"); },
+    del: e && (() => save("settle", id, null, "Repayment deleted")) });
+}
+function eventForm(id) {
+  const e = S().events[id];
+  openForm({ title: e ? "Edit event" : "Add to calendar", fields: [{ k: "what", l: "What's on?", v: e ? e.what : "", ph: "Flat inspection" }, { k: "date", l: "Date", t: "date", half: 1, v: e ? e.date : ds(day ?? today()) }, { k: "time", l: "Time (optional)", t: "time", half: 1, v: e ? e.time : "" }, { k: "note", l: "Note (optional)", v: e ? e.note : "" }, who("by", "Who's it for?", e ? e.by : "all", [["all", "All three"]])],
+    save(v) { if (!v.what) return "Say what's on."; if (!v.date) return "Pick the date."; day = dn(v.date); month = v.date.slice(0, 7); save("events", e ? id : uid(), { what: v.what, date: v.date, time: v.time, note: v.note, by: v.by }, "Added to calendar"); },
+    del: e && (() => save("events", id, null, "Event deleted")) });
+}
+function noticeForm(id) {
+  const n = S().notices[id];
+  openForm({ title: n ? "Edit notice" : "Post a notice", ok: n ? "Save notice" : "Post notice", fields: [{ k: "text", l: "Message", t: "area", v: n ? n.text : "" }], save(v) { if (!v.text) return "Write a message first."; save("notices", n ? id : uid(), { text: v.text, by: n ? n.by : DB.me(), at: n ? n.at : Date.now() }, n ? "Notice saved" : "Notice posted"); }, del: n && (() => save("notices", id, null, "Notice deleted")) });
+}
+
+/* ---- Reminders ---- */
+const RK = "our-house-reminders"; let R = { on: false, ...C.PREFS }; try { R = { ...R, ...JSON.parse(localStorage.getItem(RK) || "{}") }; } catch {}
+const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window, standalone = matchMedia("(display-mode:standalone)").matches || navigator.standalone, iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const keepR = () => { try { localStorage.setItem(RK, JSON.stringify(R)); } catch {} };
+async function subscribe(prefs) {
+  if (await Notification.requestPermission() !== "granted") return "Notifications are blocked for this app. Allow them in your phone's settings, then try again.";
+  const hi = await DB.service({ hello: 1 }); if (!hi || !hi.key) return "The reminder service isn't answering. Check that it's set up in Supabase.";
+  const reg = await navigator.serviceWorker.ready, key = Uint8Array.from(atob(hi.key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  let s = await reg.pushManager.getSubscription(); if (s && s.options.applicationServerKey && String(new Uint8Array(s.options.applicationServerKey)) !== String(key)) { await s.unsubscribe(); s = null; }
+  s ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  return await DB.rpc("save_device", { sub: s.toJSON(), person: DB.me(), prefs }) ? "" : "This phone couldn't be saved for reminders. Try again.";
+}
+const prefsOnly = () => { const { on, ...p } = R; return p; };
+async function unsubscribe() { const s = canPush && await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (s) { await DB.rpc("drop_device", { device: s.endpoint }); await s.unsubscribe(); } }
+function reminderForm() {
+  const why = DB.isLocal() ? "Reminders start once the house is shared between your phones." : iOS && !standalone ? "On iPhone, reminders only work from the Home Screen app. Tap Share, then Add to Home Screen, and open it from there." : !canPush ? "This browser can't show reminders. Use Chrome on Android, or Safari on iPhone with the app on your Home Screen." : "";
+  if (why) return openForm({ title: "Reminders", fields: [{ html: `<p>${why}</p>` }] });
+  const T = [["rent", "Rent"], ["bills", "Bills"], ["chores", "Chores"], ["events", "Calendar"], ["notices", "Notices"]];
+  openForm({ title: "Reminders on this phone", ok: R.on ? "Save" : "Turn on reminders", fields: [{ k: "kinds", l: "Remind me about", t: "many", v: T.filter(([k]) => R[k]).map(([k]) => k), o: T }, { k: "hour", l: "Time of day", t: "sel", v: R.hour, o: Array.from({ length: 14 }, (_, i) => [i + 7, C.time12(String(i + 7).padStart(2, "0") + ":00")]) },
+    { html: `<p class="soft small">Rent and calendar: the day before. Bills: within three days, on the day, and if overdue. Your chores: Friday, and Sunday if any are left. Notices arrive within about 15 minutes, between 7 am and 10 pm.</p><p class="soft small" id="last"></p>${R.on ? '<div class="pick"><button type="button" data-a="test">Send a test</button><button type="button" data-a="off">Turn off</button></div>' : ""}` }],
+    save(v) { const p = { hour: +v.hour }; T.forEach(([k]) => p[k] = v.kinds.includes(k)); toast("Setting up reminders"); subscribe(p).catch(() => "Reminders couldn't be turned on. Try again.").then(er => { if (er) return toast(er); R = { on: true, ...p }; keepR(); toast("Reminders are on"); paint(); }); } });
+  if (R.on) DB.service({ hello: 1 }).then(h => { const l = $("#last"); if (!l || !h) return; const m = h.last && Math.round((Date.now() - new Date(h.last)) / 6e4); l.textContent = !h.last ? "The service hasn't run a check yet. It should within 15 minutes." : m > 60 ? "The last check was over an hour ago, so reminders may be stopped." : `Last checked ${m < 1 ? "just now" : plural(m, "minute") + " ago"}.`; });
+}
+
+/* ---- Menus ---- */
+const mrow = (e, n, d, attr, c = "") => `<button type="button" class="mrow ${c}" ${attr}>${mi(e)}<span class="g"><b>${esc(n)}</b>${d ? `<small ${n === "House code" ? 'id="code" class="n"' : ""}>${esc(d)}</small>` : ""}</span></button>`;
+function openMenu(title, groups, tall) {
+  F = { fields: [] }; sheet.innerHTML = `<div class="shead"><button type="button" data-a="shut" aria-label="Back">${svg(I.back)}</button><h2 id="sheetH">${title}</h2></div>${groups.map(g => `<div class="mg">${g.join("")}</div>`).join("")}`;
+  sheet.classList.toggle("menu", !!tall); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0;
+}
+const addMenu = () => openMenu("Add", [[mrow("🔑", "Rent payment", "Mark weeks as paid", 'data-a="pay"'), mrow("⚡", "Bill", "Power, internet, water", 'data-a="bill"'), mrow("🧾", "Shared cost", "Something one of you paid for", 'data-a="cost"'), mrow("🛒", "Shopping", "Add to the list", 'data-a="goshop"'), mrow("📅", "Event", "Put it on the house calendar", 'data-a="event"'), mrow("📌", "Notice", "Tell the others something", 'data-a="notice"')]]);
+async function menu() {
+  const loc = DB.isLocal();
+  openMenu("Menu", [
+    [mrow("🏠", "House and names", house().name + ", " + house().people.join(", "), 'data-a="names"'), mrow("🔑", "Rent details", "Weekly rent, first and last day", `data-a="house" data-id="${esc((cur() || {}).id || "")}"`), mrow("🔔", "Reminders", R.on ? "On, from " + C.time12(String(R.hour).padStart(2, "0") + ":00") : "Off", 'data-a="remind"')],
+    loc ? [] : [mrow("🔐", "House code", "Loading", 'data-a="copy"'), mrow("🔄", "Change the house code", "Signs out the other phones, for when someone moves out", 'data-a="newcode"')],
+    [mrow("💾", "Save a backup", "A copy of everything, as a file", 'data-a="backup"'), mrow("📂", "Restore a backup", "Bring back a saved copy", 'data-a="restore"')],
+    [mrow("👋", loc ? "Clear this trial" : "Sign out on this phone", loc ? "Deletes what you entered here" : "House records stay safe", 'data-a="leave"', "end")]].filter(g => g.length), true);
+  if (!loc) { const c = await DB.rpc("house_code"); if ($("#code")) $("#code").textContent = typeof c === "string" ? c + ". Tap to copy" : "You're offline"; }
+}
+function namesForm() {
+  const o = house();
+  openForm({ title: "House and names", fields: [{ k: "name", l: "House name", v: o.name }, ...P.map(p => ({ k: "n" + p, l: "Person " + (p + 1), v: o.people[p] })), who("me", "This phone belongs to", DB.me())],
+    save(v) { const people = P.map(p => v["n" + p]); if (!v.name || people.some(x => !x)) return "The house and all three people need names."; if (v.me !== DB.me()) { DB.setMe(v.me); if (R.on) subscribe(prefsOnly()).then(e => e && toast(e)); } if (v.name !== o.name || String(people) !== String(o.people)) save("settings", "house", { ...o, name: v.name, people }, "House saved"); paint(); } });
+}
+const ask = (title, text, ok, fn) => openForm({ title, ok, fields: [{ html: `<p>${text}</p>` }], save() { fn(); } });
+async function saveFile() {
+  const name = "Our house backup " + ds(today()) + ".json", f = new File([DB.backup()], name, { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+}
+function loadFile() { const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json"; i.onchange = async () => { try { const n = DB.restore(await i.files[0].text()); sheet.close(); toast(plural(n, "record") + " restored"); } catch { toast("That isn't an Our house backup."); } }; i.click(); }
+
+/* ---- Screens ---- */
+const tick = (a, id, on, l, c = "") => `<button class="tick ${c}" data-a="${a}" data-id="${esc(id)}" aria-pressed="${!!on}" aria-label="${esc(l)}"><i></i></button>`;
+const jobName = s => s.k === "clean" ? s.l : s.l, jobSub = s => s.k === "laundry" ? s.t : s.k === "clean" ? "Clean" : "Take out";
+const dueText = b => { const d = dn(b.due) - today(); return b.paidOn ? `<span class="soft">Paid ${nice(dn(b.paidOn))}${P.includes(b.by) ? " by " + esc(nm(b.by)) : ""}</span>` : d < 0 ? `<span class="warn">Overdue since ${nice(dn(b.due))}</span>` : `<span class="soft">Due ${d === 0 ? "today" : d === 1 ? "tomorrow" : nice(dn(b.due))}</span>`; };
+const rentText = L => L.lastPaid ? "Paid to " + nice(L.lastPaid.z) : L.st > today() ? "Starts " + nice(L.st) : "Nothing paid yet";
+const rentNext = L => !L.next ? `<span class="soft">Every week is paid</span>` : L.next.late ? `<span class="warn">${cash(L.owing)} behind, from the week of ${nice(L.next.a)}</span>` : `<span class="soft">${cash(L.next.due - L.next.got)} due ${L.next.a === today() ? "today" : nice(L.next.a)}</span>`;
+const owe = d => d.from === DB.me() ? `You owe ${esc(nm(d.to))}` : d.to === DB.me() ? `${esc(nm(d.from))} owes you` : `${esc(nm(d.from))} owes ${esc(nm(d.to))}`;
+const eventRow = e => `<button class="row" data-a="event" data-id="${esc(e.id)}">${av(e.by)}<span class="g"><b>${esc(e.what)}</b><span class="soft" style="display:block">${[niceDay(dn(e.date)), C.time12(e.time), esc(e.note)].filter(Boolean).join(", ")}</span></span></button>`;
+const events = () => arr("events").sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+const head = (h, btn = "") => btn ? `<div class="head" style="justify-content:flex-end">${btn}</div>` : "";
+const V = {
+  home() {
+    const t = today(), w = C.weekOf(t), J = C.slots(S(), w), h = cur(), L = h && C.ledger(S(), h, t), B = arr("bills").filter(b => !b.paidOn).sort((a, b) => a.due.localeCompare(b.due)), D = C.debts(C.balances(S())).filter(d => d.from === DB.me() || d.to === DB.me()), shop = arr("shop").filter(x => !x.done), up = events().filter(e => dn(e.date) >= t).slice(0, 3), N = arr("notices").sort((a, b) => b.at - a.at);
+    return `<div class="w"><p class="soft" style="text-align:center">${fmt(t, { weekday: "long", day: "numeric", month: "long" })}${DB.waiting() ? ". Waiting to share " + plural(DB.waiting(), "change") : ""}</p>${note ? `<p class="err" style="margin-top:14px">${esc(note)}</p>` : ""}
+    <h2 style="margin-top:18px">This weekend</h2><div class="trio">${P.map(p => { const m = J.filter(s => s.who === p); return `<div><span class="face ${m.length && m.every(s => s.done) ? "k" : ""}" aria-hidden="true"><b class="p${p}">${esc([...nm(p)][0])}</b></span><div class="nm">${esc(you(p))}</div>${m.map(s => `<button class="job" data-a="job" data-id="${s.key}" aria-pressed="${s.done}"><span>${jobName(s)}</span><small>${s.done ? "Done" : jobSub(s)}</small></button>`).join("") || '<p class="free">Nothing on</p>'}</div>`; }).join("")}</div>
+    ${DB.isLocal() ? `<p class="soft small" style="margin-top:16px">You're trying the app on this phone only. Nothing is shared yet.</p>` : ""}
+    <div class="list" style="margin-top:16px"><button class="row" data-go="money/rent">${mi("🔑")}<span class="g"><b>${L ? "Rent: " + rentText(L).toLowerCase().replace(/ ([a-z]{3,4})$/, (_, m) => " " + m[0].toUpperCase() + m.slice(1)) : "Rent"}</b><span style="display:block">${L ? rentNext(L) : '<span class="soft">Add your house to start</span>'}</span></span></button>
+    ${B.slice(0, 3).map(b => `<button class="row" data-go="money/bills">${mi(EM[b.kind] || "🧾")}<span class="g"><b>${esc(b.kind)}</b><span style="display:block">${dueText(b)}</span></span><b class="n">${cash(b.amount)}</b></button>`).join("")}
+    ${D.map(d => `<button class="row" data-go="money/settle">${av(d.from === DB.me() ? d.to : d.from)}<span class="g"><b>${owe(d)}</b></span><b class="n">${cash(d.amount)}</b></button>`).join("")}
+    <button class="row" data-go="shopping">${mi("🛒")}<span class="g"><b>${shop.length ? plural(shop.length, "thing") + " to buy" : "Shopping list is empty"}</b>${shop.length ? `<span class="soft" style="display:block">${esc(shop.slice(0, 4).map(x => x.name).join(", "))}</span>` : ""}</span></button></div>
+    <div class="sec"><div class="head"><h2>Notices</h2><button class="add" data-a="notice">Post a notice</button></div>${N.map(n => `<button class="notice p${n.by}" data-a="notice" data-id="${esc(n.id)}">${esc(n.text)}<small>${esc(nm(n.by))}, ${nice(C.nzNow(new Date(n.at)).t)}</small></button>`).join("") || '<p class="soft">Nothing posted. Use this for visitors, repairs or anything the others should know.</p>'}</div>
+    <div class="sec"><div class="head"><h2>Coming up</h2><button class="add" data-a="event">Add event</button></div>${up.length ? `<div class="list" style="margin-top:4px">${up.map(eventRow).join("")}</div>` : '<p class="soft">Nothing on the calendar yet.</p>'}</div></div>`;
+  },
+  money() {
+    const sg = `<div class="seg">${[["rent", "Rent"], ["bills", "Bills"], ["settle", "Settle up"]].map(([k, l]) => `<button data-go="money/${k}" aria-pressed="${seg === k}">${l}</button>`).join("")}</div>`;
+    return `<div class="w">${head("Money")}${sg}${this[seg]()}</div>`;
+  },
+  rent() {
+    const h = cur(), t = today(); if (!h) return `<p class="big">No house yet</p><p class="soft">Add your weekly rent and first day to start the ledger.</p><div class="bt"><button class="go" data-a="house">Add your house</button></div>`;
+    const L = C.ledger(S(), h, t), hs = C.homes(S()), from = Math.max(0, Math.min(Math.floor(Math.max(0, t - L.st) / 364) * 52, L.W.length - 1)), W = L.W.slice(from, from + 52), n = L.W.filter(w => w.paid).length, all = L.W.slice(0, Math.max((L.next ? L.next.i : L.W.length) + 3, L.W.filter(w => w.a <= t).length)).reverse(), show = full ? all : all.slice(0, 6);
+    return `${hs.length > 1 ? `<div class="pick" style="margin-top:14px">${hs.map(x => `<button class="x" data-a="pickhome" data-id="${esc(x.id)}" aria-pressed="${x.id === h.id}">${esc(x.name)}</button>`).join("")}</div>` : ""}<p class="big">${rentText(L)}</p><p class="n">${rentNext(L)}</p><div class="wks" role="img" aria-label="${plural(n, "week")} paid">${W.map(w => `<i class="${w.paid ? "p" : w.late ? "o" : w.got ? "h" : ""} ${w.a <= t && w.z >= t ? "now" : ""}"></i>`).join("")}</div><div class="head soft small n"><span>One box is one week. ${plural(n, "week")} paid</span></div>
+    <div class="bt"><button class="go" data-a="pay">Record a payment</button><button class="pill" data-a="house" data-id="${esc(h.id)}">House and rent</button></div>
+    <div class="sec"><h2>Weeks</h2><div class="list n">${show.map(w => `<div class="row"><span class="g"><b>${nice(w.a)} to ${nice(w.z)}</b><span style="display:block" class="${w.late ? "warn" : w.paid ? "ok" : "soft"}">${w.paid ? "Paid " + nice(dn(w.on)) : w.got ? cash(w.due - w.got) + " still to pay" : w.late ? "Not paid" : "Due " + nice(w.a)}</span></span><span>${cash(w.due)}</span></div>`).join("")}</div>${all.length > 6 ? `<div class="bt"><button class="pill" data-a="full">${full ? "Show fewer" : `Show all ${all.length} weeks`}</button></div>` : ""}</div>
+    <div class="sec"><h2>Payments</h2>${L.pay.length ? `<div class="list n">${[...L.pay].reverse().map(p => `<button class="row" data-a="pay" data-id="${esc(p.id)}">${av(p.by)}<span class="g"><b>${cash(p.amount)}</b><span class="soft" style="display:block">${nice(dn(p.date))}, ${esc(nm(p.by))}${p.ref ? ". " + esc(p.ref) : ""}</span></span></button>`).join("")}</div>` : '<p class="soft" style="margin-top:6px">Each payment you record is kept here with its date and reference.</p>'}</div>`;
+  },
+  bills() {
+    const B = arr("bills"), un = B.filter(b => !b.paidOn).sort((a, b) => a.due.localeCompare(b.due)), pd = B.filter(b => b.paidOn).sort((a, b) => b.paidOn.localeCompare(a.paidOn)), tot = un.reduce((s, b) => s + b.amount, 0);
+    const row = b => `<div class="row"><button class="g" style="display:flex;gap:12px;align-items:center" data-a="bill" data-id="${esc(b.id)}">${mi(EM[b.kind] || "🧾")}<span class="g"><b>${esc(b.kind)}</b><span style="display:block">${dueText(b)}</span>${b.note ? `<span class="soft" style="display:block">${esc(b.note)}</span>` : ""}</span><span class="r n"><b>${cash(b.amount)}</b><span class="soft small" style="display:block">${cash(Math.round(b.amount / 3))} each</span></span></button>${b.paidOn ? "" : `<button class="pill" data-a="billpaid" data-id="${esc(b.id)}">Paid</button>`}</div>`;
+    return `<p class="big n">${un.length ? cash(tot) + " to pay" : B.length ? "All bills paid" : "No bills yet"}</p><p class="soft">${un.length ? `${cash(Math.round(tot / 3))} each, across ${plural(un.length, "bill")}` : B.length ? "Add the next one when it comes in." : "Add power, internet or water when a bill comes in. It splits each one three ways."}</p><div class="bt"><button class="go" data-a="bill">Add a bill</button></div>${un.length ? `<div class="sec"><h2>To pay</h2><div class="list">${un.map(row).join("")}</div></div>` : ""}${pd.length ? `<div class="sec"><h2>Paid</h2><div class="list">${pd.map(row).join("")}</div></div>` : ""}`;
+  },
+  settle() {
+    const D = C.debts(C.balances(S())), E = C.entries(S());
+    return `<p class="big">${!D.length ? "All square" : D.some(d => d.from === DB.me()) ? `You owe ${cash(D.filter(d => d.from === DB.me()).reduce((s, d) => s + d.amount, 0))}` : D.some(d => d.to === DB.me()) ? `You're owed ${cash(D.filter(d => d.to === DB.me()).reduce((s, d) => s + d.amount, 0))}` : "You're square"}</p><p class="soft">Counts shared costs and bills one person paid. Rent isn't included.</p>
+    ${D.length ? `<div class="list">${D.map((d, i) => `<div class="row">${av(d.from)}<span class="g"><b>${owe(d)}</b><span class="n" style="display:block">${cash(d.amount)}</span></span><button class="pill" data-a="settle" data-n="${i}">Settle</button></div>`).join("")}</div>` : ""}
+    <div class="bt"><button class="go" data-a="cost">Add a cost</button><button class="pill" data-a="settle">Record a repayment</button></div>
+    <div class="sec"><h2>History</h2>${E.length ? `<div class="list">${E.map(e => `<button class="row" data-a="${e.kind === "cost" ? "cost" : e.kind === "bill" ? "bill" : "settle"}" data-id="${esc(e.id)}">${av(e.kind === "settle" ? e.from : e.by)}<span class="g"><b>${e.kind === "settle" ? `${esc(nm(e.from))} repaid ${esc(nm(e.to))}` : esc(e.what)}</b><span class="soft" style="display:block">${nice(dn(e.date))}${e.kind === "settle" ? "" : `, paid by ${esc(nm(e.by))}${e.split.length < 3 ? ", for " + esc(e.split.map(nm).join(" and ")) : ""}`}</span></span><b class="n">${cash(e.amount)}</b></button>`).join("")}</div>` : '<p class="soft" style="margin-top:6px">Add something one of you paid for, such as groceries or cleaning supplies.</p>'}</div>`;
+  },
+  chores() {
+    const cw = C.weekOf(today()), w = week ?? cw, a = C.A0 + w * 7, J = C.slots(S(), w);
+    const grp = (k, t) => { const r = J.filter(s => s.k === k); return `<div class="sec"><h2>${t}</h2>${r.length ? `<div class="list">${r.map(s => `<div class="row ${s.done ? "done" : ""}"><span class="g"><b>${k === "laundry" ? s.t : k === "garbage" ? "Take it out" : s.l}</b></span><select class="sw p${s.who}" data-swap="${s.id}" id="sw-${s.id}" aria-label="${t}, ${s.k === "laundry" ? s.t : s.l}">${P.map(p => `<option value="${p}" ${p === s.who ? "selected" : ""}>${esc(nm(p))}</option>`).join("")}</select>${tick("job", s.key, s.done, "Done")}</div>`).join("")}</div>` : `<p class="soft" style="margin-top:6px">Not this week. Next is ${nice(a + 12)} and ${nice(a + 13)}.</p>`}</div>`; };
+    return `<div class="w">${head("Chores", w === cw ? "" : '<button class="add" data-a="week" data-n="now">This weekend</button>')}<div class="head" style="margin-top:16px"><button class="pill" data-a="week" data-n="-1">Back</button><p style="text-align:center"><b>${w === cw ? "This weekend" : "Weekend"}</b><br><span class="soft">${nice(a + 5)} and ${nice(a + 6)}</span></p><button class="pill" data-a="week" data-n="1">Next</button></div>${grp("laundry", "Laundry")}${grp("garbage", "Garbage")}${grp("clean", "Cleaning, every second week")}<p class="soft small" style="margin-top:18px">Pick another name to swap turns for that weekend only.</p></div>`;
+  },
+  shopping() {
+    const all = arr("shop").sort((a, b) => a.at - b.at), un = all.filter(x => !x.done), dn_ = all.filter(x => x.done), row = x => `<div class="row ${x.done ? "done" : ""}">${tick("bought", x.id, x.done, x.name + ", bought", "rd")}<span class="g"><b>${esc(x.name)}</b></span><span class="soft small">${esc(nm(x.by))}</span><button class="gear" style="margin-right:-12px" data-a="unshop" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">${svg('<path d="M7 7l10 10M17 7L7 17"/>')}</button></div>`;
+    return `<div class="w">${head("Shopping")}<form class="quick" id="shopF"><input id="shopI" maxlength="60" placeholder="Add milk, rice, bin bags" aria-label="Add to the shopping list" autocomplete="off" enterkeyhint="done"><button class="go">Add</button></form>${un.length ? `<div class="list">${un.map(row).join("")}</div>` : `<p class="soft" style="margin-top:18px">${all.length ? "Everything's been bought." : "The list is empty. Anyone can add to it, and everyone sees the same list."}</p>`}${dn_.length ? `<div class="sec"><h2>Bought</h2><div class="list">${dn_.map(row).join("")}</div><div class="bt"><button class="go" data-a="shopcost">Add what it cost</button><button class="pill" data-a="clear">Clear bought</button></div></div>` : ""}</div>`;
+  },
+  calendar() {
+    const t = today(), mo = month || ds(day ?? t).slice(0, 7), first = dn(mo + "-01"), lead = mod(first + 3, 7), start = first - lead, days = dn(ds(first + 32).slice(0, 7) + "-01") - first, cells = Math.ceil((lead + days) / 7) * 7, E = events(), B = arr("bills").filter(b => !b.paidOn), h = cur(), L = h && C.ledger(S(), h, t), d = day ?? t;
+    const on = n => { const o = E.filter(e => dn(e.date) === n).map(e => ["ev", e]); B.filter(b => dn(b.due) === n).forEach(b => o.push(["bill", b])); if (L && L.next && L.next.a === n) o.push(["rent", L.next]); return o; }, X = on(d), col = x => x[0] === "ev" ? P.includes(x[1].by) ? `var(--p${x[1].by})` : "var(--ok)" : "var(--warn)";
+    const later = E.filter(e => dn(e.date) > d).slice(0, 8);
+    return `<div class="w"><div class="head" style="margin-top:14px"><button class="pill" data-a="month" data-n="-1">Back</button><b>${fmt(first, { month: "long", year: "numeric" })}</b><button class="pill" data-a="month" data-n="1">Next</button></div>
+    <div class="cal">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => `<span>${x}</span>`).join("")}${Array.from({ length: cells }, (_, i) => { const n = start + i, o = on(n); return `<button data-a="day" data-n="${n}" class="${ds(n).slice(0, 7) !== mo ? "out" : ""} ${n === t ? "now" : ""}" aria-pressed="${n === d}" aria-label="${niceDay(n)}${o.length ? ", " + plural(o.length, "thing") : ""}">${+ds(n).slice(8)}<em>${o.slice(0, 3).map(x => `<i ${n === d ? "" : `style="background:${col(x)}"`}></i>`).join("")}</em></button>`; }).join("")}</div>
+    <div class="sec"><div class="head"><h2>${d === t ? "Today" : fmt(d, { weekday: "long", day: "numeric", month: "long" })}</h2><button class="add" data-a="event">Add event</button></div>${X.length ? `<div class="list">${X.map(([k, x]) => k === "ev" ? eventRow(x) : `<button class="row" data-go="money/${k === "bill" ? "bills" : "rent"}">${mi(k === "bill" ? EM[x.kind] || "🧾" : "🔑")}<span class="g"><b>${k === "bill" ? esc(x.kind) + " bill due" : "Rent due"}</b></span><b class="n">${cash(k === "bill" ? x.amount : x.due - x.got)}</b></button>`).join("")}</div>` : '<p class="soft" style="margin-top:6px">Nothing on.</p>'}</div>${later.length ? `<div class="sec"><h2>Later</h2><div class="list">${later.map(eventRow).join("")}</div></div>` : ""}</div>`;
+  }
+};
+function joinView() {
+  const p = house().people;
+  if (DB.joined()) return `<div class="join"><div class="w"><h1>Who are you?</h1><p class="soft" style="margin-top:8px">This phone will show your turns and what you owe.</p><div class="st">${P.map(i => `<button class="who" data-a="iam" data-n="${i}">${av(i)}${esc(p[i])}</button>`).join("")}</div></div></div>`;
+  const inst = !standalone && (iOS ? `<p class="st"><b>First, put it on your Home Screen.</b> In Safari, tap Share, then Add to Home Screen. Open the app from there and enter the code.</p>` : installEvt ? `<div class="st"><button class="go" data-a="install">Install the app</button></div>` : "");
+  return `<div class="join"><div class="w"><h1>Our house</h1><p class="soft" style="margin-top:8px">Rent, bills, chores and shopping for the three of you.</p>${note ? `<p class="err st">${esc(note)}</p>` : ""}${DB.shared ? `${inst || ""}<form id="joinF" class="st" novalidate><label style="font-weight:600">House code<input id="joinC" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></label><p class="err" role="alert" style="margin-top:12px" hidden></p><button class="go" style="margin-top:14px">Join the house</button></form>` : `<form id="tryF" class="st" novalidate><h2>Try it on this phone</h2><p class="soft" style="margin:4px 0 14px">Nothing is shared until the house database is connected.</p>${P.map(i => `<label style="display:block;margin-top:12px;font-weight:600">${i ? "Housemate " + i : "Your name"}<input id="try${i}" maxlength="20" autocomplete="off"></label>`).join("")}<p class="err" role="alert" style="margin-top:12px" hidden></p><button class="go" style="margin-top:18px">Start</button></form>`}</div></div>`;
+}
+function paint() {
+  const f = document.activeElement, id = f && f.id, val = f && f.tagName === "INPUT" && view.contains(f) ? f.value : null, pos = val !== null ? f.selectionStart : 0;
+  const ok = DB.ready(); $("#nav").hidden = $("#fam").hidden = !ok; $("#ttl").textContent = tab === "home" ? house().name : NAMES[TABS.indexOf(tab)]; $("#nav").style.setProperty("--i", TABS.indexOf(tab)); view.innerHTML = ok ? V[tab]() : joinView();
+  document.querySelectorAll("#nav button").forEach((b, i) => TABS[i] === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  if (id && view.querySelector("#" + id)) { const e = view.querySelector("#" + id); if (val !== null) { e.value = val; try { e.setSelectionRange(pos, pos); } catch {} } e.focus({ preventScroll: true }); }
+}
+function go(h) { const [a, b] = String(h).replace(/^#/, "").split("/"); tab = TABS.includes(a) ? a : "home"; if (["rent", "bills", "settle"].includes(b)) seg = b; week = null; if (tab !== "calendar") day = month = null; if (sheet.open) sheet.close(); history.replaceState(null, "", "#" + tab + (tab === "money" ? "/" + seg : "")); paint(); scrollTo(0, 0); }
+
+const setJob = (s, c) => { const n = { ...s, ...c }; DB.put("chores", s.key, n.who === n.base && !n.done ? null : { who: n.who, done: n.done }); };
+const A = {
+  shut: () => sheet.close(), del: () => { F.del(); sheet.close(); }, menu, add: addMenu, names: namesForm, goshop: () => { go("shopping"); $("#shopI").focus(); }, remind: reminderForm, house: d => homeForm(d.id), pay: d => payForm(d.id), bill: d => billForm(d.id), billpaid: d => billForm(d.id, true), cost: d => costForm(d.id), event: d => eventForm(d.id), notice: d => noticeForm(d.id),
+  settle: d => settleForm(d.id, d.n !== undefined && C.debts(C.balances(S()))[+d.n]), full: () => { full = !full; paint(); }, pickhome: d => { sel = d.id; full = false; paint(); },
+  job: d => { const s = C.slots(S(), +/^w(-?\d+)-/.exec(d.id)[1]).find(x => x.key === d.id); s && setJob(s, { done: !s.done }); }, week: d => { const cw = C.weekOf(today()); week = d.n === "now" ? null : (week ?? cw) + +d.n; paint(); },
+  bought: d => { const x = S().shop[d.id]; x && DB.put("shop", d.id, { ...x, done: !x.done }); }, unshop: d => save("shop", d.id, null, "Removed"),
+  clear: () => { const old = arr("shop").filter(x => x.done); old.forEach(x => DB.put("shop", x.id, null)); toast("Cleared", () => old.forEach(({ id, ...x }) => DB.put("shop", id, x))); }, shopcost: () => costForm("", "Groceries"),
+  day: d => { day = +d.n; month = ds(day).slice(0, 7); paint(); }, month: d => { const f = dn((month || ds(day ?? today()).slice(0, 7)) + "-01"); month = ds(+d.n > 0 ? f + 32 : f - 1).slice(0, 7); day = month === ds(today()).slice(0, 7) ? today() : dn(month + "-01"); paint(); },
+  iam: d => { DB.setMe(+d.n); go("home"); }, install: async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; paint(); },
+  copy: async () => { try { await navigator.clipboard.writeText($("#code").textContent.split(".")[0]); toast("House code copied"); } catch { toast("Press and hold the code to copy it."); } }, backup: saveFile, restore: loadFile,
+  newcode: () => ask("Change the house code?", "The other phones will be signed out straight away. Send the new code to whoever should get back in.", "Change code", async () => toast(await DB.rpc("change_code") ? "Code changed. The new one is in the menu." : "The code couldn't be changed. Try again.")),
+  leave: () => ask(DB.isLocal() ? "Clear this trial?" : "Sign out on this phone?", DB.isLocal() ? "Everything you entered while trying the app will be deleted from this phone." : DB.waiting() ? "Some changes haven't been shared yet and will be lost. Everything already shared stays with the house." : "Your house records stay safe. You'll need the house code to get back in.", DB.isLocal() ? "Clear trial" : "Sign out", async () => { try { await unsubscribe(); } catch {} R = { ...R, on: false }; keepR(); await DB.leave(); location.reload(); }),
+  test: async () => { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(), r = s && await DB.service({ test: s.endpoint }); toast(r && r.ok ? "Test sent. It should appear in a few seconds." : "The test didn't go through. Turn reminders off and on, then try again."); },
+  off: async () => { await unsubscribe().catch(() => {}); R.on = false; keepR(); sheet.close(); toast("Reminders are off on this phone"); }
+};
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.go) go(d.go); else if (d.a && A[d.a]) A[d.a](d);
+  else if (d.fill) { $("#f-amount").value = d.fill; F.live(read()); }
+  else if (d.pick) { const f = fieldOf(d.pick), v = f.o.find(x => String(x[0]) === d.v)[0]; F.v[f.k] = f.t === "many" ? F.v[f.k].includes(v) ? F.v[f.k].filter(x => x !== v) : [...F.v[f.k], v] : v; picks(); F.live && F.live(read()); }
+});
+document.addEventListener("change", e => {
+  const id = e.target.dataset.swap; if (!id) return; const w = week ?? C.weekOf(today()), J = C.slots(S(), w), s = J.find(x => x.id === id), to = +e.target.value, o = J.find(x => x.k === s.k && x.id !== id && x.who === to), a = s.who;
+  setJob(s, { who: to }); if (o) setJob(o, { who: a }); toast(o ? `${nm(a)} and ${nm(to)} swapped` : `${nm(to)} is doing it this week`, () => { setJob(C.slots(S(), w).find(x => x.id === s.id), { who: a }); if (o) setJob(C.slots(S(), w).find(x => x.id === o.id), { who: to }); });
+});
+view.addEventListener("submit", async e => {
+  e.preventDefault(); const er = t => { const p = e.target.querySelector(".err"); p.textContent = t; p.hidden = !t; };
+  if (e.target.id === "shopF") { const i = $("#shopI"), names = i.value.split(",").map(x => x.trim()).filter(Boolean); i.value = ""; names.forEach((name, k) => DB.put("shop", uid(), { name, by: DB.me(), at: Date.now() + k, done: false })); $("#shopI").focus(); }
+  if (e.target.id === "tryF") { const n = P.map(i => $("#try" + i).value.trim()); if (n.some(x => !x)) return er("Enter all three names."); DB.trial(n); go("home"); }
+  if (e.target.id === "joinF") { const b = e.target.querySelector(".go"), c = $("#joinC").value; if (!c.trim()) return er("Enter the house code."); b.disabled = true; b.textContent = "Joining"; const t = await DB.join(c).catch(() => "Can't reach the house right now. Check your connection and try again."); b.disabled = false; b.textContent = "Join the house"; if (t) return er(t); note = ""; DB.start(paint, setNote); paint(); }
+});
+const setNote = t => { note = t; paint(); };
+$("#nav").innerHTML = TABS.map((t, i) => `<button data-go="${t}">${svg(I[t])}${NAMES[i]}</button>`).join("");
+$("#fam").innerHTML = `<button data-a="add" aria-label="Add">${svg(I.plus)}</button><h1 id="ttl"></h1><button data-a="menu" aria-label="Menu">${svg(I.menu)}</button>`;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; if (!DB.ready()) paint(); });
+addEventListener("hashchange", () => go(location.hash)); document.addEventListener("visibilitychange", () => { if (!document.hidden && !sheet.open) paint(); });
+if ("serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js").catch(() => {}); navigator.serviceWorker.addEventListener("message", e => e.data && e.data.tab && go(e.data.tab)); }
+go(location.hash || "home"); DB.start(paint, setNote);
