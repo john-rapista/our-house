@@ -81,3 +81,4 @@ dialog{border:0;color:var(--ink);background:var(--sheet);border-radius:24px 24px
 html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;margin:0}html,body,body *{touch-action:pan-x pan-y}
 #view{position:absolute;inset:0;overflow:hidden auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 0 calc(118px + env(safe-area-inset-bottom,0px))}#fam:not([hidden])+#view{padding-top:calc(58px + env(safe-area-inset-top,0px))}
 body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}input,textarea,#code,.steps,.g{-webkit-user-select:text;user-select:text}
+.itm{min-height:44px}.lab{font-size:14.5px;font-weight:600;color:var(--soft);margin:0}.link{display:grid;place-items:center;text-decoration:none;color:var(--go)}

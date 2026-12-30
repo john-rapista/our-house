@@ -1,10 +1,10 @@
 // Saves on the phone first, then shares with the house. Works offline and catches up later.
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
-export const COLS = ["settings", "homes", "rentpay", "bills", "chores", "shop", "costs", "settle", "events", "notices"];
+export const COLS = ["settings", "homes", "rentpay", "bills", "chores", "shop", "costs", "settle", "events", "notices", "prices"];
 export const shared = !!(SUPABASE_URL && SUPABASE_KEY);
 const KEY = "our-house-v1", blank = () => ({ rows: Object.fromEntries(COLS.map(c => [c, {}])), queue: [], cursor: "", me: null, house: "", local: false });
 let st = blank(), sb = null, onChange = () => {}, onNote = () => {}, busy = false, again = false, chan = null;
-try { st = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; COLS.forEach(c => st.rows[c] ||= {}); } catch {}
+try { st = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; COLS.forEach(c => { if (!st.rows[c]) { st.rows[c] = {}; st.cursor = ""; } }); } catch {}
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { onNote("This phone's storage is full, so changes may not be kept."); } };
 export const S = () => st.rows, me = () => st.me, isLocal = () => st.local, ready = () => (st.local || !!st.house) && st.me !== null, joined = () => st.local || !!st.house, waiting = () => st.queue.length;
 export const setMe = p => { st.me = p; keep(); };
